@@ -1,0 +1,132 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play } from 'lucide-react';
+import { useSettings } from '../store/settings';
+import { useActiveProfile, useProfiles } from '../store/profiles';
+import { usePlayback } from '../store/playback';
+import { useAsync } from '../hooks/useAsync';
+import { addMagnet, checkServer, serverUrl } from '../lib/server';
+import { countryName, flag } from '../lib/geo';
+import { formatBytes } from '../lib/streams';
+import type { Quality } from '../lib/types';
+
+const QUALITIES: Quality[] = ['4K', '1080p', '720p', '480p'];
+const REGIONS = ['KE', 'NG', 'ZA', 'GH', 'EG', 'TZ', 'UG', 'MA', 'RW', 'US', 'GB', 'CA', 'FR', 'DE', 'IN'];
+
+export default function Settings() {
+  const profile = useActiveProfile();
+  const setPrefs = useProfiles((s) => s.setPrefs);
+  const { serverUrl: saved, setServerUrl } = useSettings();
+  const [draft, setDraft] = useState(saved);
+  const health = useAsync(() => checkServer(), [saved]);
+
+  if (!profile) return null;
+  const p = profile.prefs;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 px-4 pt-2 sm:px-6 lg:px-8">
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">Settings</h1>
+
+      <Section title="Playback" desc={`Preferences for ${profile.name}`}>
+        <Field label="Preferred quality" hint="Moto picks the closest stream to this. Lower it on slow or metered connections.">
+          <div className="inline-flex flex-wrap gap-2">
+            {QUALITIES.map((q) => <button key={q} onClick={() => setPrefs({ quality: q })} className={`chip ${p.quality === q ? 'chip-active' : ''}`}>{q}</button>)}
+          </div>
+        </Field>
+        <Field label="Region" hint="Used for “where to watch” catalogs (Netflix, Showmax, Prime…).">
+          <select value={p.region} onChange={(e) => setPrefs({ region: e.target.value })} className="input w-auto">
+            {REGIONS.map((r) => <option key={r} value={r}>{flag(r)} {countryName(r)}</option>)}
+          </select>
+        </Field>
+        <Toggle label="Autoplay next episode" value={p.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
+        <Toggle label="Data saver" hint="Prefer 720p and below on mobile data." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
+      </Section>
+
+      <Section title="Streaming server" desc="The Moto server handles torrents, live TV proxying and the official addons. The desktop app runs one for you.">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setServerUrl(draft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
+          <div className="relative flex-1">
+            <Server className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Default: ${serverUrl()}`} className="input pl-10" />
+          </div>
+          <button className="btn-primary">Save</button>
+        </form>
+        <p className="mt-3 flex items-center gap-2 text-sm">
+          {health.loading ? <><Loader2 className="h-4 w-4 animate-spin" />Checking…</>
+            : health.data ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Connected to {serverUrl()} · v{health.data.version}{!health.data.tmdb && <span className="text-amber-300"> · TMDB key not set</span>}</>
+            : <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Can’t reach {serverUrl()}. Start it with <code>npm start</code> or open the desktop app.</span></>}
+        </p>
+        <p className="mt-2 text-xs text-ink-400">On a phone, enter your computer’s address, e.g. <code>http://192.168.1.20:11470</code>.</p>
+      </Section>
+
+      <MagnetTool />
+    </div>
+  );
+}
+
+function MagnetTool() {
+  const nav = useNavigate();
+  const start = usePlayback((s) => s.start);
+  const [magnet, setMagnet] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [result, setResult] = useState<Awaited<ReturnType<typeof addMagnet>> | null>(null);
+
+  const load = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr(''); setResult(null);
+    try { setResult(await addMagnet(magnet.trim())); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+  };
+  const play = (index: number, name: string) => {
+    if (!result) return;
+    const stream = { infoHash: result.infoHash, fileIdx: index, title: name, addonName: 'Magnet link', addonId: 'magnet' };
+    start({ meta: { id: `magnet:${result.infoHash}`, type: 'movie', name }, stream, alternatives: [] });
+    nav('/watch');
+  };
+
+  return (
+    <Section title="Play a magnet link" desc="Stream any torrent you have the rights to watch — playback starts in seconds, no full download needed.">
+      <form onSubmit={load} className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1">
+          <Magnet className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <input value={magnet} onChange={(e) => setMagnet(e.target.value)} placeholder="magnet:?xt=urn:btih:…" className="input pl-10" />
+        </div>
+        <button className="btn-primary" disabled={!magnet.startsWith('magnet:') || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Load'}</button>
+      </form>
+      {err && <p className="mt-3 text-sm text-moto-400">{err}</p>}
+      {result && (
+        <ul className="mt-4 space-y-2">
+          {result.files.filter((f) => f.isVideo).map((f) => (
+            <li key={f.index}>
+              <button onClick={() => play(f.index, f.name)} className="flex w-full items-center gap-3 rounded-xl bg-white/5 p-3 text-left hover:bg-white/10">
+                <Play className="h-4 w-4 shrink-0 fill-white" /><span className="min-w-0 flex-1 truncate text-sm">{f.name}</span><span className="text-xs text-ink-400">{formatBytes(f.length)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function Section({ title, desc, children }: { title: string; desc?: string; children: React.ReactNode }) {
+  return (
+    <section className="card p-5">
+      <h2 className="font-display text-lg font-bold">{title}</h2>
+      {desc && <p className="mb-4 mt-0.5 text-sm text-ink-400">{desc}</p>}
+      <div className="space-y-5">{children}</div>
+    </section>
+  );
+}
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return <div><p className="text-sm font-semibold">{label}</p>{hint && <p className="mb-2 text-xs text-ink-400">{hint}</p>}{children}</div>;
+}
+function Toggle({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      <span><span className="block text-sm font-semibold">{label}</span>{hint && <span className="block text-xs text-ink-400">{hint}</span>}</span>
+      <button type="button" role="switch" aria-checked={value} onClick={() => onChange(!value)} className={`relative h-7 w-12 shrink-0 rounded-full transition ${value ? 'bg-moto-600' : 'bg-white/15'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${value ? 'left-6' : 'left-1'}`} />
+      </button>
+    </label>
+  );
+}

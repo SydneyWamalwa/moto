@@ -1,0 +1,12 @@
+{
+  "name": "Moto",
+  "short_name": "Moto",
+  "description": "Movies, series and live TV from Africa and the world.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07070a",
+  "theme_color": "#e5091f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

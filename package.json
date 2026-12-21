@@ -1,0 +1,28 @@
+{
+  "name": "moto",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Moto — stream everything. Movies, series and live TV from Africa and the world, powered by addons.",
+  "workspaces": [
+    "packages/*",
+    "apps/server",
+    "apps/web",
+    "apps/desktop",
+    "apps/mobile"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,web -c red,white \"npm:dev -w apps/server\" \"npm:dev -w apps/web\"",
+    "build": "npm run build -w packages/addon-sdk && npm run build -w apps/server && npm run build -w apps/web",
+    "start": "npm run start -w apps/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "desktop": "npm run build && npm run start -w apps/desktop",
+    "mobile:sync": "npm run build -w apps/web && npm run sync -w apps/mobile"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!-- Placeholder mark until the final Moto logo is ready -->
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff5e6b"/><stop offset="1" stop-color="#c10418"/></linearGradient></defs>
+<rect width="512" height="512" rx="112" fill="url(#g)"/>
+<path d="M196 150c-10-6-22 1-22 13v186c0 12 12 19 22 13l152-93c10-6 10-20 0-26z" fill="#fff"/>
+</svg>

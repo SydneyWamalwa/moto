@@ -1,0 +1,97 @@
+<div align="center">
+
+# 🔴 Moto
+
+**Stream everything. Movies, series and live TV from Africa and the world, in one place.**
+
+*Moto* means "fire" in Swahili.
+
+Web · Android · iOS · Windows · macOS · Linux
+
+</div>
+
+---
+
+Moto is an open, addon-powered streaming app. It aggregates catalogs from every major platform (Netflix, Showmax, Prime Video, Disney+, Apple TV+, Max…), plays torrents and magnet links almost instantly through its own streaming engine, and brings free-to-air TV from every African country plus the UK, USA and the rest of the world.
+
+## Features
+
+| | |
+|---|---|
+| ⚡ **Fast start, little buffering** | The torrent engine fetches only the file you're watching. It reads the file's start and end first, and the pieces at the playhead before anything else. It also warms the best stream up while you're still reading the details page. Live TV uses a low-latency hls.js setup. |
+| 🧲 **Magnets & torrents** | Plays from an info hash, a magnet link or a `.torrent` URL, with HTTP range streaming and seeking. MKV, AVI and HEVC files are remuxed to MP4 on the fly when ffmpeg is installed. |
+| 🌍 **Every platform, by region** | Rows like "Series on Showmax" and "Movies on Netflix" for Kenya, Nigeria, South Africa, Ghana, Egypt, the US, the UK and more. There's also a **Made in Africa** catalog (Nollywood, South Africa, Kenya…). |
+| 📺 **Live TV by country** | All 54 African countries, the UK, the USA and global channels. Filter by category (news, sports, kids…), search, save favourites, and start a channel with one tap. |
+| 🧩 **Addons** | Three official addons ship built in. Community addons install by URL. Moto speaks the open Stremio addon protocol, so existing addons work as they are. An SDK is included for building new ones. |
+| 👤 **Profiles** | Up to 8 profiles with avatars, colours and a **Kids mode**. Each profile keeps its own watchlist, favourites, history and preferences. |
+| 🔖 **Watchlist & favourites** | You can also **continue watching** across movies and episodes. |
+| 📅 **Calendar** | A month view plus "Coming up" and "Recently released" lists for everything on your watchlist: new episodes and movie releases. |
+| 🎚️ **Quality choice** | Pick from 4K, 1080p, 720p or 480p. Streams are grouped and filterable by quality, Moto picks the closest match to your preference, and HLS lets you switch quality in the player. There's also a data-saver mode. |
+| 📱 **Responsive** | Sidebar on desktop, bottom tabs on phones, and keyboard shortcuts in the player. It installs as a PWA, and native shells exist for mobile and desktop. |
+
+## Quick start
+
+```bash
+git clone https://github.com/SydneyWamalwa/moto.git
+cd moto
+cp .env.example .env          # add a free TMDB key for the Discover catalogs
+npm install
+npm run build
+npm start                      # → http://localhost:11470
+```
+
+For development with hot reload:
+
+```bash
+npm run dev                    # server on :11470, web UI on :5173
+```
+
+> **TMDB key**: get one free at <https://www.themoviedb.org/settings/api> and set `TMDB_API_KEY` in `.env`.
+> Without it Moto still works through Cinemeta (installed by default), but the platform and Africa catalogs and the "where to watch" info are turned off.
+
+Optional: install **ffmpeg** so MKV, AVI and HEVC torrents play in the browser.
+
+## Platforms
+
+| Platform | How |
+|---|---|
+| **Web** | `npm start`, then open `http://<host>:11470`. Installable as a PWA. |
+| **Desktop** (Win/macOS/Linux) | `npm run desktop`. To build installers: `npm run dist -w apps/desktop`. The desktop app runs the streaming server for you and shares it on your Wi-Fi. |
+| **Android / iOS** | `npm run mobile:sync`, then `npm run android -w apps/mobile` or `npm run ios -w apps/mobile`. You need Android Studio or Xcode. |
+| **Self-hosted server** | `docker build -t moto . && docker run -p 11470:11470 -e TMDB_API_KEY=… moto` |
+
+On phones, open **Settings → Streaming server** and enter the address of a computer running Moto (e.g. `http://192.168.1.20:11470`) or of your self-hosted server. Live TV and direct streams work without a server.
+
+## Project layout
+
+```
+apps/
+  server/     Node streaming server: torrent engine, live-TV proxy, official addons
+  web/        React + Vite + Tailwind UI (also used by desktop and mobile)
+  desktop/    Electron shell that runs the server in-process
+  mobile/     Capacitor shell for Android and iOS
+packages/
+  addon-sdk/  @moto/addon-sdk: types, builder, HTTP server, quality detection
+examples/
+  hello-addon/  A complete community addon in about 40 lines
+docs/
+  ADDONS.md, ARCHITECTURE.md, community-addons.json
+```
+
+## Official addons
+
+| Addon | What it does |
+|---|---|
+| **Moto Discover** | TMDB-powered catalogs: Trending, Popular, Top rated, Coming soon, **Made in Africa**, and **On streaming platforms** by provider and region. It also supplies full metadata: cast, trailers, seasons, episodes with air dates, and "available on". |
+| **Moto Live** | Free-to-air channels from the community [iptv-org](https://github.com/iptv-org/iptv) index, browsable by country (Africa / UK / USA / Global) and category. |
+| **Moto Open Cinema** | Legally free films: the Blender open movies over BitTorrent, and public-domain classics from the Internet Archive. |
+
+See **[docs/ADDONS.md](docs/ADDONS.md)** to build and publish your own addon.
+
+## Legal
+
+Moto is a media player and addon host. Like a web browser or a BitTorrent client, it doesn't host or index any content itself. The official addons only use legal sources: TMDB metadata, publicly available free-to-air streams, Creative Commons and public-domain films. Community addons are made by third parties. You're responsible for making sure the content you stream through them is legal where you live.
+
+## License
+
+MIT

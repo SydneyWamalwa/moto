@@ -1,0 +1,151 @@
+import { Router, type Request, type Response } from 'express';
+import { spawn } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
+import { engine } from './engine.js';
+import { config } from '../config.js';
+
+const MIME: Record<string, string> = {
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', mov: 'video/quicktime',
+  avi: 'video/x-msvideo', ts: 'video/mp2t', mp3: 'audio/mpeg', srt: 'text/plain', vtt: 'text/vtt',
+};
+/** Containers that browsers can play natively. Others go through the ffmpeg remux endpoint. */
+const WEB_READY = /\.(mp4|m4v|webm)$/i;
+
+let ffmpegAvailable: boolean | null = null;
+function hasFfmpeg(): Promise<boolean> {
+  if (ffmpegAvailable !== null) return Promise.resolve(ffmpegAvailable);
+  return new Promise((resolve) => {
+    const p = spawn('ffmpeg', ['-version']);
+    p.on('error', () => resolve((ffmpegAvailable = false)));
+    p.on('exit', (code) => resolve((ffmpegAvailable = code === 0)));
+  });
+}
+
+const sources = (req: Request) => ([] as string[]).concat((req.query.tr as string | string[] | undefined) ?? []).map((t) => `tracker:${t}`);
+const fileIdx = (v: string | undefined) => (v === undefined || v === '' || v === '-1' ? undefined : Number(v));
+
+export const torrentRouter = Router();
+
+/** Add a torrent (magnet, info hash or .torrent URL) and list its files. */
+torrentRouter.post('/', async (req, res) => {
+  try {
+    const t = await engine.add(req.body ?? {});
+    res.json(engine.stats(t));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+torrentRouter.get('/', (_req, res) => res.json(engine.list()));
+
+/**
+ * Warm up a torrent before the user presses play: connect to peers and fetch the head of the
+ * file. Called by the UI when a details page opens, so "Play" is near-instant.
+ */
+torrentRouter.post('/:hash/:idx/prefetch', async (req, res) => {
+  res.status(202).json({ ok: true });
+  try {
+    const t = await engine.get(req.params.hash, sources(req));
+    const { file } = engine.pickFile(t, fileIdx(req.params.idx));
+    engine.focus(t, file);
+  } catch { /* best effort */ }
+});
+
+torrentRouter.get('/:hash/:idx/stats', async (req, res) => {
+  try {
+    const t = await engine.get(req.params.hash, sources(req));
+    const { file, index } = engine.pickFile(t, fileIdx(req.params.idx));
+    res.json({ ...engine.stats(t, file), fileIndex: index, fileName: file.name, webReady: WEB_READY.test(file.name), canRemux: await hasFfmpeg() });
+  } catch (e) {
+    res.status(504).json({ error: (e as Error).message });
+  }
+});
+
+/** HTTP range streaming of a file inside a torrent. Works with <video>, VLC, mpv, Chromecast… */
+torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
+  let t;
+  try {
+    t = await engine.get(req.params.hash, sources(req));
+  } catch (e) {
+    return res.status(504).json({ error: (e as Error).message });
+  }
+  const { file } = engine.pickFile(t, fileIdx(req.params.idx));
+  engine.focus(t, file);
+
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+  res.setHeader('Content-Type', MIME[ext] ?? 'application/octet-stream');
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.name)}"`);
+
+  const size = file.length;
+  const range = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
+  let start = 0;
+  let end = size - 1;
+  if (range) {
+    if (range[1]) start = Number(range[1]);
+    if (range[2]) end = Math.min(Number(range[2]), size - 1);
+    else if (!range[1]) start = size - Number(range[2] || 0); // suffix range
+    if (start > end || start >= size) {
+      res.setHeader('Content-Range', `bytes */${size}`);
+      return res.status(416).end();
+    }
+    res.status(206).setHeader('Content-Range', `bytes ${start}-${end}/${size}`);
+  }
+  res.setHeader('Content-Length', end - start + 1);
+  if (req.method === 'HEAD') return res.end();
+
+  const stream = file.createReadStream({ start, end });
+  req.on('close', () => stream.destroy());
+  try { await pipeline(stream, res); } catch { /* client seeked or closed: normal */ }
+});
+
+/** Media info via ffprobe, used to show duration when remuxing. */
+torrentRouter.get('/:hash/:idx/probe', async (req, res) => {
+  if (!(await hasFfmpeg())) return res.status(501).json({ error: 'ffmpeg not installed' });
+  const input = `http://127.0.0.1:${config.port}/api/torrent/${req.params.hash}/${req.params.idx}`;
+  const p = spawn('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', input]);
+  let out = '';
+  p.stdout.on('data', (d) => (out += d));
+  p.on('exit', () => {
+    try {
+      const j = JSON.parse(out);
+      const v = j.streams.find((s: { codec_type: string }) => s.codec_type === 'video');
+      const a = j.streams.find((s: { codec_type: string }) => s.codec_type === 'audio');
+      res.json({ duration: Number(j.format.duration) || 0, videoCodec: v?.codec_name, audioCodec: a?.codec_name, height: v?.height });
+    } catch {
+      res.status(500).json({ error: 'probe failed' });
+    }
+  });
+});
+
+/**
+ * On-the-fly remux to fragmented MP4 for files browsers can't play (MKV, AVI, HEVC…).
+ * H.264 video is copied (near-zero CPU); anything else is transcoded with the fastest preset.
+ * `?t=<seconds>` starts at an offset so seeking stays responsive.
+ */
+torrentRouter.get('/:hash/:idx/remux', async (req, res) => {
+  if (!(await hasFfmpeg())) return res.status(501).json({ error: 'ffmpeg not installed' });
+  const input = `http://127.0.0.1:${config.port}/api/torrent/${req.params.hash}/${req.params.idx}`;
+  const t = Math.max(0, Number(req.query.t) || 0);
+  const copyVideo = req.query.v !== 'transcode';
+  const args = [
+    '-hide_banner', '-loglevel', 'error',
+    ...(t ? ['-ss', String(t)] : []),
+    '-i', input,
+    '-map', '0:v:0', '-map', '0:a:0?',
+    ...(copyVideo ? ['-c:v', 'copy'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '23']),
+    '-c:a', 'aac', '-ac', '2', '-b:a', '160k',
+    '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+    '-f', 'mp4', 'pipe:1',
+  ];
+  const ff = spawn('ffmpeg', args);
+  res.setHeader('Content-Type', 'video/mp4');
+  ff.stdout.pipe(res);
+  ff.on('error', () => res.end());
+  req.on('close', () => ff.kill('SIGKILL'));
+});
+
+torrentRouter.delete('/:hash', async (req, res) => {
+  await engine.remove(req.params.hash);
+  res.json({ ok: true });
+});

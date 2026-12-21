@@ -1,0 +1,5 @@
+[
+  { "name": "Cinemeta", "url": "https://v3-cinemeta.strem.io/manifest.json", "description": "Movie and series metadata (IMDb-based). Works without any API key.", "tags": ["metadata", "catalogs"] },
+  { "name": "OpenSubtitles v3", "url": "https://opensubtitles-v3.strem.io/manifest.json", "description": "Subtitles in dozens of languages, including Swahili, French, Arabic and Portuguese.", "tags": ["subtitles"] },
+  { "name": "WatchHub", "url": "https://watchhub.strem.io/manifest.json", "description": "Links to the official streaming services where a title is available.", "tags": ["streams", "official"] }
+]

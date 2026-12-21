@@ -1,0 +1,111 @@
+import type { Manifest, MetaPreview, Meta, Stream, CatalogDef } from './types';
+import { serverUrl } from './server';
+import { useAddons, type InstalledAddon } from '../store/addons';
+
+export interface LoadedAddon extends InstalledAddon { manifest: Manifest; base: string }
+
+const manifestCache = new Map<string, Promise<Manifest>>();
+const respCache = new Map<string, { at: number; data: Promise<unknown> }>();
+const TTL = 10 * 60_000;
+
+/** Resolve the transport URL (official addons follow the configured server). */
+export function transportUrl(a: InstalledAddon) {
+  return a.official ? `${serverUrl()}/addons/${a.official}/manifest.json` : a.url;
+}
+const baseOf = (manifestUrl: string) => manifestUrl.replace(/\/manifest\.json(\?.*)?$/, '');
+
+export function normalizeAddonUrl(input: string) {
+  let u = input.trim().replace(/^stremio:\/\//, 'https://');
+  if (!/^https?:\/\//.test(u)) u = `https://${u}`;
+  if (!/manifest\.json(\?|$)/.test(u)) u = `${u.replace(/\/+$/, '')}/manifest.json`;
+  return u;
+}
+
+async function getJson<T>(url: string, timeout = 12000): Promise<T> {
+  const hit = respCache.get(url);
+  if (hit && Date.now() - hit.at < TTL) return hit.data as Promise<T>;
+  const data = fetch(url, { signal: AbortSignal.timeout(timeout) }).then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  });
+  respCache.set(url, { at: Date.now(), data });
+  data.catch(() => respCache.delete(url));
+  return data as Promise<T>;
+}
+
+export function fetchManifest(url: string): Promise<Manifest> {
+  if (!manifestCache.has(url)) {
+    const p = getJson<Manifest>(url);
+    manifestCache.set(url, p);
+    p.catch(() => manifestCache.delete(url));
+  }
+  return manifestCache.get(url)!;
+}
+
+export async function loadAddons(): Promise<LoadedAddon[]> {
+  const list = useAddons.getState().installed.filter((a) => a.enabled);
+  const results = await Promise.allSettled(list.map(async (a) => {
+    const url = transportUrl(a);
+    return { ...a, manifest: await fetchManifest(url), base: baseOf(url) };
+  }));
+  return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+}
+
+function supports(m: Manifest, resource: string, type: string, id?: string) {
+  for (const r of m.resources) {
+    const name = typeof r === 'string' ? r : r.name;
+    if (name !== resource) continue;
+    const types = typeof r === 'string' ? m.types : r.types;
+    const prefixes = typeof r === 'string' ? m.idPrefixes : r.idPrefixes ?? m.idPrefixes;
+    if (!types.includes(type)) continue;
+    if (id && prefixes?.length && !prefixes.some((p) => id.startsWith(p))) continue;
+    return true;
+  }
+  return false;
+}
+
+const extraPath = (extra: Record<string, string | undefined>) => {
+  const e = Object.entries(extra).filter(([, v]) => v !== undefined && v !== '') as [string, string][];
+  return e.length ? `/${e.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}` : '';
+};
+
+export async function fetchCatalog(addon: LoadedAddon, c: CatalogDef, extra: Record<string, string | undefined> = {}): Promise<MetaPreview[]> {
+  const url = `${addon.base}/catalog/${c.type}/${encodeURIComponent(c.id)}${extraPath(extra)}.json`;
+  const r = await getJson<{ metas?: MetaPreview[] }>(url);
+  return (r.metas ?? []).filter((m) => m && m.id && m.name);
+}
+
+/** Catalogs that can be shown as a row without user input. */
+export const browsable = (c: CatalogDef) => !c.extra?.some((e) => e.isRequired) && c.id !== 'search';
+
+export async function fetchMeta(addons: LoadedAddon[], type: string, id: string, preferred?: string): Promise<{ meta: Meta; addon: LoadedAddon } | null> {
+  const candidates = addons.filter((a) => supports(a.manifest, 'meta', type, id));
+  candidates.sort((a, b) => Number(b.manifest.id === preferred) - Number(a.manifest.id === preferred));
+  for (const a of candidates) {
+    try {
+      const r = await getJson<{ meta: Meta | null }>(`${a.base}/meta/${type}/${encodeURIComponent(id)}.json`);
+      if (r.meta) return { meta: r.meta, addon: a };
+    } catch { /* try next addon */ }
+  }
+  return null;
+}
+
+export interface SourcedStream extends Stream { addonName: string; addonId: string }
+
+/** Ask every stream addon in parallel; stream results in as each addon answers. */
+export async function fetchStreams(addons: LoadedAddon[], type: string, id: string, onPartial?: (s: SourcedStream[]) => void): Promise<SourcedStream[]> {
+  const all: SourcedStream[] = [];
+  await Promise.allSettled(addons.filter((a) => supports(a.manifest, 'stream', type, id)).map(async (a) => {
+    const r = await getJson<{ streams?: Stream[] }>(`${a.base}/stream/${type}/${encodeURIComponent(id)}.json`, 20000);
+    all.push(...(r.streams ?? []).map((s) => ({ ...s, addonName: a.manifest.name, addonId: a.manifest.id })));
+    onPartial?.([...all]);
+  }));
+  return all;
+}
+
+export async function searchAll(addons: LoadedAddon[], query: string) {
+  const jobs = addons.flatMap((a) => a.manifest.catalogs
+    .filter((c) => c.extra?.some((e) => e.name === 'search'))
+    .map(async (c) => ({ addon: a, catalog: c, metas: await fetchCatalog(a, c, { search: query }).catch(() => []) })));
+  return (await Promise.all(jobs)).filter((r) => r.metas.length);
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@moto/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Moto for Android and iOS (Capacitor shell around the web app).",
+  "scripts": {
+    "sync": "cap sync",
+    "android": "cap add android && cap sync android && cap open android",
+    "ios": "cap add ios && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/ios": "^6.2.0",
+    "@capacitor/screen-orientation": "^6.0.3",
+    "@capacitor/status-bar": "^6.0.2"
+  },
+  "devDependencies": { "@capacitor/cli": "^6.2.0" }
+}

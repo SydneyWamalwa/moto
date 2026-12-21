@@ -1,0 +1,94 @@
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Logo } from './Logo';
+import { useActiveProfile } from '../store/profiles';
+import { Avatar } from './Avatar';
+
+const NAV = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/discover', label: 'Discover', icon: Compass },
+  { to: '/live', label: 'Live TV', icon: Tv },
+  { to: '/library', label: 'Library', icon: Library },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/addons', label: 'Addons', icon: Puzzle },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
+const MOBILE_NAV = NAV.filter((n) => ['/', '/discover', '/live', '/library', '/calendar'].includes(n.to));
+
+export function Layout() {
+  const profile = useActiveProfile();
+  const nav = useNavigate();
+  const loc = useLocation();
+  const [q, setQ] = useState('');
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8);
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+
+  const submit = (e: FormEvent) => { e.preventDefault(); if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`); };
+
+  return (
+    <div className="min-h-screen lg:pl-20 xl:pl-60">
+      {/* Desktop / tablet sidebar */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-20 flex-col border-r border-white/5 bg-ink-950/95 px-3 py-5 backdrop-blur lg:flex xl:w-60">
+        <NavLink to="/" className="mb-8 px-2"><span className="xl:hidden"><Logo compact /></span><span className="hidden xl:inline"><Logo /></span></NavLink>
+        <nav className="flex flex-1 flex-col gap-1">
+          {NAV.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} title={label}
+              className={({ isActive }) => `group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${isActive ? 'bg-moto-600/15 text-white' : 'text-ink-400 hover:bg-white/5 hover:text-white'}`}>
+              {({ isActive }) => (<>
+                <Icon className={`h-5 w-5 shrink-0 ${isActive ? 'text-moto-500' : ''}`} />
+                <span className="hidden xl:inline">{label}</span>
+                {isActive && <span className="ml-auto hidden h-1.5 w-1.5 rounded-full bg-moto-500 xl:block" />}
+              </>)}
+            </NavLink>
+          ))}
+        </nav>
+        {profile && (
+          <button onClick={() => nav('/profiles')} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-white/5">
+            <Avatar profile={profile} size={36} />
+            <span className="hidden min-w-0 xl:block">
+              <span className="block truncate text-sm font-semibold">{profile.name}</span>
+              <span className="block text-xs text-ink-400">Switch profile</span>
+            </span>
+          </button>
+        )}
+      </aside>
+
+      {/* Top bar */}
+      <header className={`safe-top sticky top-0 z-30 transition ${scrolled ? 'bg-ink-950/85 backdrop-blur-xl border-b border-white/5' : 'bg-gradient-to-b from-ink-950/80 to-transparent'}`}>
+        <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <NavLink to="/" className="lg:hidden"><Logo /></NavLink>
+          <form onSubmit={submit} className="relative ml-auto w-full max-w-md lg:ml-0">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search movies, shows, channels…" aria-label="Search"
+              className="input rounded-full bg-white/5 pl-10 backdrop-blur" />
+          </form>
+          <NavLink to="/addons" className="btn-icon hidden sm:inline-flex lg:hidden" title="Addons"><Puzzle className="h-5 w-5" /></NavLink>
+          {profile && <button onClick={() => nav('/profiles')} className="shrink-0 lg:hidden"><Avatar profile={profile} size={34} /></button>}
+        </div>
+      </header>
+
+      <main className="pb-28 lg:pb-12"><Outlet /></main>
+
+      {/* Mobile bottom tabs */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-ink-950/90 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {MOBILE_NAV.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className={({ isActive }) => `flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium ${isActive ? 'text-white' : 'text-ink-400'}`}>
+              {({ isActive }) => (<>
+                <span className={`grid h-7 w-12 place-items-center rounded-full transition ${isActive ? 'bg-moto-600/20' : ''}`}><Icon className={`h-5 w-5 ${isActive ? 'text-moto-500' : ''}`} /></span>
+                {label}
+              </>)}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+    </div>
+  );
+}

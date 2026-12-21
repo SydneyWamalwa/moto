@@ -1,0 +1,127 @@
+/**
+ * Moto addon protocol types.
+ * These follow the open Stremio addon protocol so that any community addon
+ * that speaks it can be installed into Moto by URL, and Moto addons work there too.
+ */
+
+export type ContentType = 'movie' | 'series' | 'tv' | 'channel' | (string & {});
+
+export type Quality = '4K' | '1080p' | '720p' | '480p' | 'SD' | 'Live' | 'Unknown';
+
+export interface ExtraField {
+  name: 'search' | 'genre' | 'skip' | 'country' | 'provider' | (string & {});
+  isRequired?: boolean;
+  options?: string[];
+  optionsLimit?: number;
+}
+
+export interface CatalogDef {
+  type: ContentType;
+  id: string;
+  name: string;
+  extra?: ExtraField[];
+  /** Moto extension: group catalogs together in the UI (e.g. "Streaming platforms"). */
+  group?: string;
+}
+
+export type ResourceName = 'catalog' | 'meta' | 'stream' | 'subtitles';
+
+export interface ResourceDef {
+  name: ResourceName;
+  types: ContentType[];
+  idPrefixes?: string[];
+}
+
+export interface Manifest {
+  id: string;
+  version: string;
+  name: string;
+  description: string;
+  logo?: string;
+  background?: string;
+  types: ContentType[];
+  catalogs: CatalogDef[];
+  resources: (ResourceName | ResourceDef)[];
+  idPrefixes?: string[];
+  behaviorHints?: { configurable?: boolean; configurationRequired?: boolean; adult?: boolean; p2p?: boolean };
+  /** Moto extension: marks first-party addons in the UI. */
+  official?: boolean;
+}
+
+export interface MetaPreview {
+  id: string;
+  type: ContentType;
+  name: string;
+  poster?: string;
+  posterShape?: 'poster' | 'square' | 'landscape';
+  background?: string;
+  logo?: string;
+  description?: string;
+  releaseInfo?: string;
+  imdbRating?: string;
+  genres?: string[];
+  /** Moto extension: country code for live channels. */
+  country?: string;
+}
+
+export interface Video {
+  id: string;
+  title: string;
+  released?: string;
+  season?: number;
+  episode?: number;
+  thumbnail?: string;
+  overview?: string;
+}
+
+export interface Meta extends MetaPreview {
+  released?: string;
+  runtime?: string;
+  cast?: string[];
+  director?: string[];
+  trailers?: { source: string; type: 'Trailer' | 'Clip' }[];
+  videos?: Video[];
+  links?: { name: string; category: string; url: string }[];
+  /** Moto extension: upcoming air date for the next episode. */
+  nextAirDate?: string;
+  /** Moto extension: platforms the title is available on (Netflix, Showmax...). */
+  providers?: { name: string; logo?: string }[];
+}
+
+export interface Stream {
+  /** Direct HTTP(S) URL (mp4, mkv, HLS m3u8, DASH). */
+  url?: string;
+  /** Moto extension: URL of a .torrent file (resolved by the streaming server). */
+  torrentUrl?: string;
+  /** BitTorrent info hash. */
+  infoHash?: string;
+  /** File index within the torrent. */
+  fileIdx?: number;
+  /** Extra trackers / DHT sources, e.g. "tracker:udp://..." */
+  sources?: string[];
+  ytId?: string;
+  externalUrl?: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  behaviorHints?: {
+    notWebReady?: boolean;
+    bingeGroup?: string;
+    filename?: string;
+    videoSize?: number;
+    proxyHeaders?: { request?: Record<string, string> };
+  };
+  /** Moto extension: explicit quality tag (otherwise parsed from name/title). */
+  quality?: Quality;
+}
+
+export interface Subtitle { id: string; url: string; lang: string }
+
+export interface CatalogArgs { type: string; id: string; extra: Record<string, string> }
+export interface MetaArgs { type: string; id: string }
+export interface StreamArgs { type: string; id: string }
+
+export type CatalogHandler = (a: CatalogArgs) => Promise<{ metas: MetaPreview[]; cacheMaxAge?: number }>;
+export type MetaHandler = (a: MetaArgs) => Promise<{ meta: Meta | null; cacheMaxAge?: number }>;
+export type StreamHandler = (a: StreamArgs) => Promise<{ streams: Stream[]; cacheMaxAge?: number }>;
+export type SubtitlesHandler = (a: StreamArgs) => Promise<{ subtitles: Subtitle[] }>;

@@ -1,0 +1,140 @@
+import { AddonBuilder, type Manifest, type MetaPreview, type Stream, type Quality } from '@moto/addon-sdk';
+import { TTLCache, fetchJson } from '../util/cache.js';
+
+/**
+ * Moto Live — free-to-air TV channels by country, from the community-maintained
+ * iptv-org index of publicly available streams (https://github.com/iptv-org/iptv).
+ */
+const BASE = 'https://iptv-org.github.io/api';
+const cache = new TTLCache<unknown>(6 * 60 * 60_000, 10);
+
+export const AFRICA = [
+  'DZ', 'AO', 'BJ', 'BW', 'BF', 'BI', 'CV', 'CM', 'CF', 'TD', 'KM', 'CG', 'CD', 'CI', 'DJ', 'EG', 'GQ', 'ER', 'SZ', 'ET',
+  'GA', 'GM', 'GH', 'GN', 'GW', 'KE', 'LS', 'LR', 'LY', 'MG', 'MW', 'ML', 'MR', 'MU', 'MA', 'MZ', 'NA', 'NE', 'NG', 'RW',
+  'ST', 'SN', 'SC', 'SL', 'SO', 'ZA', 'SS', 'SD', 'TZ', 'TG', 'TN', 'UG', 'ZM', 'ZW',
+];
+const CATEGORIES = ['news', 'sports', 'entertainment', 'movies', 'series', 'music', 'kids', 'documentary', 'religious', 'general', 'business', 'lifestyle', 'culture', 'education'];
+
+export const liveManifest: Manifest = {
+  id: 'app.moto.live',
+  version: '1.0.0',
+  name: 'Moto Live',
+  description: 'Free live TV from every African country, the UK, the USA and the rest of the world. Browse by country and category.',
+  types: ['tv'],
+  resources: ['catalog', 'meta', 'stream'],
+  idPrefixes: ['iptv:'],
+  catalogs: [
+    { type: 'tv', id: 'africa', name: 'Africa', group: 'Live TV', extra: [{ name: 'country', options: AFRICA }, { name: 'genre', options: CATEGORIES }, { name: 'search' }, { name: 'skip' }] },
+    { type: 'tv', id: 'uk', name: 'United Kingdom', group: 'Live TV', extra: [{ name: 'genre', options: CATEGORIES }, { name: 'search' }, { name: 'skip' }] },
+    { type: 'tv', id: 'us', name: 'United States', group: 'Live TV', extra: [{ name: 'genre', options: CATEGORIES }, { name: 'search' }, { name: 'skip' }] },
+    { type: 'tv', id: 'world', name: 'Global', group: 'Live TV', extra: [{ name: 'country' }, { name: 'genre', options: CATEGORIES }, { name: 'search' }, { name: 'skip' }] },
+  ],
+  official: true,
+};
+
+interface Channel { id: string; name: string; country: string; categories: string[]; is_nsfw: boolean; closed: string | null; logo?: string; website?: string; network?: string }
+interface RawStream { channel: string | null; url: string; quality?: string | null; referrer?: string | null; user_agent?: string | null; title?: string }
+interface Logo { channel: string; url: string; width?: number }
+
+interface Index { channels: Map<string, Channel & { logoUrl?: string }>; streams: Map<string, RawStream[]> }
+
+async function load(): Promise<Index> {
+  return cache.get('index', async () => {
+    const [channels, streams, logos, blocklist] = await Promise.all([
+      fetchJson<Channel[]>(`${BASE}/channels.json`, undefined, 60000),
+      fetchJson<RawStream[]>(`${BASE}/streams.json`, undefined, 60000),
+      fetchJson<Logo[]>(`${BASE}/logos.json`, undefined, 60000).catch(() => [] as Logo[]),
+      fetchJson<{ channel: string }[]>(`${BASE}/blocklist.json`, undefined, 60000).catch(() => []),
+    ]);
+    const blocked = new Set(blocklist.map((b) => b.channel));
+    const logoBy = new Map<string, string>();
+    for (const l of logos) if (!logoBy.has(l.channel)) logoBy.set(l.channel, l.url);
+
+    const byChannel = new Map<string, RawStream[]>();
+    for (const s of streams) {
+      if (!s.channel) continue;
+      const list = byChannel.get(s.channel) ?? [];
+      list.push(s);
+      byChannel.set(s.channel, list);
+    }
+    const index = new Map<string, Channel & { logoUrl?: string }>();
+    for (const c of channels) {
+      if (c.is_nsfw || c.closed || blocked.has(c.id) || !byChannel.has(c.id)) continue;
+      index.set(c.id, { ...c, logoUrl: logoBy.get(c.id) ?? c.logo });
+    }
+    return { channels: index, streams: byChannel };
+  }) as Promise<Index>;
+}
+
+const flag = (cc: string) => cc.toUpperCase().replace(/./g, (ch) => String.fromCodePoint(127397 + ch.charCodeAt(0)));
+
+function toPreview(c: Channel & { logoUrl?: string }): MetaPreview {
+  return {
+    id: `iptv:${c.id}`,
+    type: 'tv',
+    name: c.name,
+    poster: c.logoUrl,
+    posterShape: 'square',
+    logo: c.logoUrl,
+    genres: c.categories,
+    country: c.country,
+    releaseInfo: `${flag(c.country)} ${c.country}`,
+    description: [c.network && `Network: ${c.network}`, c.categories.length && `Categories: ${c.categories.join(', ')}`].filter(Boolean).join(' · '),
+  };
+}
+
+function quality(q?: string | null): Quality {
+  const n = Number(q?.replace(/\D/g, '') ?? 0);
+  if (n >= 2160) return '4K';
+  if (n >= 1080) return '1080p';
+  if (n >= 720) return '720p';
+  if (n >= 480) return '480p';
+  if (n > 0) return 'SD';
+  return 'Live';
+}
+
+const PAGE = 100;
+
+export const liveAddon = new AddonBuilder(liveManifest)
+  .catalog(async ({ id, extra }) => {
+    const { channels } = await load();
+    const countries = id === 'africa' ? new Set(extra.country ? [extra.country] : AFRICA)
+      : id === 'uk' ? new Set(['GB', 'UK'])
+      : id === 'us' ? new Set(['US'])
+      : extra.country ? new Set([extra.country.toUpperCase()]) : null;
+    const q = extra.search?.toLowerCase();
+    const list = [...channels.values()].filter((c) =>
+      (!countries || countries.has(c.country))
+      && (!extra.genre || c.categories.includes(extra.genre))
+      && (!q || c.name.toLowerCase().includes(q)));
+    list.sort((a, b) => Number(!!b.logoUrl) - Number(!!a.logoUrl) || a.name.localeCompare(b.name));
+    const skip = Number(extra.skip ?? 0);
+    return { metas: list.slice(skip, skip + PAGE).map(toPreview), cacheMaxAge: 3600 };
+  })
+  .meta(async ({ id }) => {
+    const { channels } = await load();
+    const c = channels.get(id.replace(/^iptv:/, ''));
+    return { meta: c ? { ...toPreview(c), links: c.website ? [{ name: 'Website', category: 'website', url: c.website }] : [] } : null };
+  })
+  .stream(async ({ id }) => {
+    const { streams } = await load();
+    const list = streams.get(id.replace(/^iptv:/, '')) ?? [];
+    const out: Stream[] = list.map((s) => {
+      const request: Record<string, string> = {};
+      if (s.referrer) request.Referer = s.referrer;
+      if (s.user_agent) request['User-Agent'] = s.user_agent;
+      const q = quality(s.quality);
+      return {
+        url: s.url,
+        name: `Moto Live\n${q}`,
+        title: s.title ?? 'Live stream',
+        quality: q,
+        behaviorHints: Object.keys(request).length ? { notWebReady: true, proxyHeaders: { request } } : undefined,
+      };
+    });
+    // Highest quality first
+    const rank = ['4K', '1080p', '720p', '480p', 'SD', 'Live'];
+    out.sort((a, b) => rank.indexOf(a.quality!) - rank.indexOf(b.quality!));
+    return { streams: out, cacheMaxAge: 600 };
+  })
+  .build();

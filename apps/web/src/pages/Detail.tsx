@@ -1,0 +1,256 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv } from 'lucide-react';
+import { useLoadedAddons } from '../hooks/useAddons';
+import { useAsync } from '../hooks/useAsync';
+import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
+import { rankStreams, isTorrent } from '../lib/streams';
+import { prefetchTorrent } from '../lib/server';
+import type { Video } from '../lib/types';
+import { useActiveProfile, useInList, useProfiles } from '../store/profiles';
+import { usePlayback } from '../store/playback';
+import { StreamList } from '../components/StreamList';
+import { Skeleton } from '../components/Skeleton';
+import { EmptyState } from '../components/EmptyState';
+
+const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+export default function Detail() {
+  const { type = 'movie', id: rawId = '' } = useParams();
+  const id = decodeURIComponent(rawId);
+  const [params] = useSearchParams();
+  const nav = useNavigate();
+  const { addons, loading: addonsLoading } = useLoadedAddons();
+  const profile = useActiveProfile();
+  const toggle = useProfiles((s) => s.toggleIn);
+  const startPlayback = usePlayback((s) => s.start);
+
+  const metaState = useAsync(async () => (addons.length ? fetchMeta(addons, type, id, params.get('addon') ?? undefined) : null), [addons, type, id]);
+  const meta = metaState.data?.meta;
+  const addonId = metaState.data?.addon.manifest.id;
+
+  const inWatchlist = useInList('watchlist', meta?.id ?? id);
+  const inFavorites = useInList('favorites', meta?.id ?? id);
+  const inChannels = useInList('channels', meta?.id ?? id);
+
+  // Series: seasons + selected episode
+  const seasons = useMemo(() => [...new Set((meta?.videos ?? []).map((v) => v.season ?? 0))].sort((a, b) => (a || 999) - (b || 999)), [meta]);
+  const progress = profile?.progress[meta?.id ?? id];
+  const [season, setSeason] = useState<number | null>(null);
+  const [video, setVideo] = useState<Video | null>(null);
+  useEffect(() => {
+    if (!meta?.videos?.length) return;
+    const resume = progress?.videoId && meta.videos.find((v) => v.id === progress.videoId);
+    const firstAired = meta.videos.find((v) => (v.season ?? 0) > 0) ?? meta.videos[0];
+    const pick = resume || firstAired;
+    setSeason(pick.season ?? 0);
+    if (type === 'series') setVideo(pick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta?.id]);
+
+  const isSeries = type === 'series' || (meta?.videos?.length ?? 0) > 1;
+  const streamId = isSeries ? video?.id : meta?.id ?? id;
+
+  const [streams, setStreams] = useState<SourcedStream[]>([]);
+  const [streamsLoading, setStreamsLoading] = useState(false);
+  useEffect(() => {
+    if (!streamId || !addons.length) return;
+    let alive = true;
+    setStreams([]);
+    setStreamsLoading(true);
+    fetchStreams(addons, type, streamId, (partial) => alive && setStreams(partial)).finally(() => alive && setStreamsLoading(false));
+    return () => { alive = false; };
+  }, [streamId, addons, type]);
+
+  const ranked = useMemo(() => rankStreams(streams, profile?.prefs.quality ?? '1080p'), [streams, profile?.prefs.quality]);
+  const best = ranked[0];
+
+  // Low-latency start: warm up the best torrent as soon as we know it.
+  const warmed = useRef<string>();
+  useEffect(() => {
+    const t = ranked.find(isTorrent);
+    if (t?.infoHash && warmed.current !== t.infoHash && !streamsLoading) { warmed.current = t.infoHash; prefetchTorrent(t); }
+  }, [ranked, streamsLoading]);
+
+  const play = (s: SourcedStream) => {
+    if (!meta) return;
+    startPlayback({
+      meta, addonId, video: video ?? undefined, stream: s, alternatives: ranked,
+      startAt: progress && (!isSeries || progress.videoId === video?.id) ? progress.position : 0,
+    });
+    nav('/watch');
+  };
+
+  // ?autoplay=1 from hero "Play" button
+  const autoplayed = useRef(false);
+  useEffect(() => {
+    if (params.get('autoplay') && best && !streamsLoading && !autoplayed.current) { autoplayed.current = true; play(best); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [best, streamsLoading]);
+
+  const [trailer, setTrailer] = useState<string | null>(null);
+  const [showStreams, setShowStreams] = useState(false);
+
+  if (metaState.loading || addonsLoading) return <DetailSkeleton />;
+  if (!meta) return <EmptyState icon={Tv} title="Title not found">None of your addons could load this title.</EmptyState>;
+
+  const libItem = { id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background, releaseInfo: meta.releaseInfo, posterShape: meta.posterShape, addonId };
+  const episodes = (meta.videos ?? []).filter((v) => (v.season ?? 0) === season);
+  const now = Date.now();
+  const isLive = type === 'tv' || type === 'channel';
+
+  const share = async () => {
+    const url = location.href.replace(/[?&]autoplay=1/, '');
+    if (navigator.share) await navigator.share({ title: meta.name, url }).catch(() => {});
+    else await navigator.clipboard.writeText(url);
+  };
+
+  return (
+    <div className="relative">
+      {/* Backdrop */}
+      <div className="absolute inset-x-0 -top-16 h-[75vh] overflow-hidden">
+        {meta.background && <img src={meta.background} alt="" className="h-full w-full object-cover opacity-60" />}
+        <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/20" />
+        <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/50 to-transparent" />
+      </div>
+
+      <div className="relative px-4 pt-8 sm:px-6 lg:px-8 lg:pt-24">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_480px]">
+          <div className="animate-fadeUp">
+            <div className="flex gap-6">
+              {meta.poster && <img src={meta.poster} alt="" className={`hidden shrink-0 rounded-2xl shadow-2xl ring-1 ring-white/10 sm:block ${meta.posterShape === 'square' ? 'h-40 w-40 bg-white/5 object-contain p-4' : 'w-44 lg:w-52'}`} />}
+              <div className="min-w-0 self-end">
+                {meta.logo && !isLive ? <img src={meta.logo} alt={meta.name} className="mb-4 max-h-28 max-w-[80%] object-contain object-left drop-shadow-lg" />
+                  : <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">{meta.name}</h1>}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-300">
+                  {meta.releaseInfo && <span>{meta.releaseInfo}</span>}
+                  {meta.runtime && <span>{meta.runtime}</span>}
+                  {meta.imdbRating && <span className="font-semibold text-yellow-400">★ {meta.imdbRating}</span>}
+                  {meta.genres?.slice(0, 4).map((g) => <span key={g} className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs capitalize">{g}</span>)}
+                </div>
+                {meta.nextAirDate && (
+                  <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-moto-600/20 px-3 py-1 text-xs font-semibold text-moto-300">
+                    <CalendarClock className="h-3.5 w-3.5" /> Next episode {fmtDate(meta.nextAirDate)}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <button disabled={!best} onClick={() => best && play(best)} className="btn-primary px-7 py-3 text-base">
+                <Play className="h-5 w-5 fill-white" />
+                {streamsLoading && !best ? 'Finding streams…' : progress && progress.position > 30 && (!isSeries || progress.videoId === video?.id) ? 'Resume' : isLive ? 'Watch live' : video ? `Play S${video.season}E${video.episode}` : 'Play'}
+              </button>
+              {isLive ? (
+                <button onClick={() => toggle('channels', libItem)} className="btn-ghost py-3"><Heart className={`h-5 w-5 ${inChannels ? 'fill-moto-500 text-moto-500' : ''}`} />{inChannels ? 'Saved' : 'Save channel'}</button>
+              ) : (<>
+                <button onClick={() => toggle('watchlist', libItem)} className="btn-ghost py-3">{inWatchlist ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}Watchlist</button>
+                <button onClick={() => toggle('favorites', libItem)} className="btn-icon h-12 w-12" aria-label="Favourite"><Heart className={`h-5 w-5 ${inFavorites ? 'fill-moto-500 text-moto-500' : ''}`} /></button>
+              </>)}
+              {meta.trailers?.[0] && <button onClick={() => setTrailer(meta.trailers![0].source)} className="btn-icon h-12 w-12" aria-label="Trailer"><Youtube className="h-5 w-5" /></button>}
+              <button onClick={share} className="btn-icon h-12 w-12" aria-label="Share"><Share2 className="h-5 w-5" /></button>
+            </div>
+
+            {meta.description && <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-ink-300">{meta.description}</p>}
+
+            {meta.providers && meta.providers.length > 0 && (
+              <div className="mt-6">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Also available on</p>
+                <div className="flex flex-wrap gap-2">
+                  {meta.providers.map((p) => (
+                    <span key={p.name} className="inline-flex items-center gap-2 rounded-full bg-white/5 py-1 pl-1 pr-3 text-xs font-medium">
+                      {p.logo && <img src={p.logo} alt="" className="h-6 w-6 rounded-full" />}{p.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(meta.cast?.length || meta.director?.length) ? (
+              <dl className="mt-6 grid max-w-3xl gap-2 text-sm">
+                {meta.director?.length ? <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink-400">Director</dt><dd>{meta.director.join(', ')}</dd></div> : null}
+                {meta.cast?.length ? <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink-400">Cast</dt><dd className="line-clamp-2">{meta.cast.join(', ')}</dd></div> : null}
+              </dl>
+            ) : null}
+
+            {isSeries && seasons.length > 0 && (
+              <section className="mt-10">
+                <div className="mb-4 flex items-center justify-between gap-4">
+                  <h2 className="h-section">Episodes</h2>
+                  <div className="relative">
+                    <select value={season ?? ''} onChange={(e) => setSeason(Number(e.target.value))} className="input w-auto cursor-pointer appearance-none rounded-full py-2 pr-9">
+                      {seasons.map((s) => <option key={s} value={s}>{s === 0 ? 'Specials' : `Season ${s}`}</option>)}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+                  </div>
+                </div>
+                <ul className="grid gap-2">
+                  {episodes.map((v) => {
+                    const upcoming = v.released && new Date(v.released).getTime() > now;
+                    const active = video?.id === v.id;
+                    return (
+                      <li key={v.id}>
+                        <button onClick={() => { setVideo(v); setShowStreams(true); }}
+                          className={`flex w-full gap-3 rounded-xl p-2 text-left transition ${active ? 'bg-moto-600/15 ring-1 ring-moto-500/50' : 'hover:bg-white/5'}`}>
+                          <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-ink-800 sm:w-40">
+                            {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                            {progress?.videoId === v.id && progress.duration > 0 && (
+                              <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20"><div className="h-full bg-moto-500" style={{ width: `${(progress.position / progress.duration) * 100}%` }} /></div>
+                            )}
+                          </div>
+                          <div className="min-w-0 py-1">
+                            <p className="truncate text-sm font-semibold"><span className="text-ink-400">{v.episode}.</span> {v.title}</p>
+                            <p className={`text-xs ${upcoming ? 'font-semibold text-moto-400' : 'text-ink-400'}`}>{upcoming ? `Airs ${fmtDate(v.released)}` : fmtDate(v.released)}</p>
+                            {v.overview && <p className="mt-1 line-clamp-2 text-xs text-ink-400">{v.overview}</p>}
+                          </div>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+          </div>
+
+          {/* Streams: side panel on desktop, bottom sheet on mobile */}
+          <aside className={`lg:sticky lg:top-20 lg:block lg:self-start ${showStreams ? 'fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-sm lg:static lg:bg-transparent lg:backdrop-blur-none' : 'hidden'}`}
+            onClick={(e) => e.target === e.currentTarget && setShowStreams(false)}>
+            <div className="safe-bottom max-h-[80vh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-900/95 p-4 backdrop-blur-xl lg:max-h-[calc(100vh-6rem)] lg:rounded-2xl lg:bg-ink-900/70">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : 'Streams'}</h2>
+                <button onClick={() => setShowStreams(false)} className="btn-icon h-8 w-8 lg:hidden" aria-label="Close"><X className="h-4 w-4" /></button>
+              </div>
+              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} />
+            </div>
+          </aside>
+        </div>
+
+        {!showStreams && ranked.length > 0 && (
+          <button onClick={() => setShowStreams(true)} className="btn-ghost fixed bottom-24 right-4 z-30 shadow-xl lg:hidden">
+            {ranked.length} streams
+          </button>
+        )}
+      </div>
+
+      {trailer && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4" onClick={() => setTrailer(null)}>
+          <div className="aspect-video w-full max-w-5xl overflow-hidden rounded-2xl">
+            <iframe src={`https://www.youtube-nocookie.com/embed/${trailer}?autoplay=1`} title="Trailer" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen className="h-full w-full" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="px-4 pt-24 sm:px-6 lg:px-8">
+      <Skeleton className="h-12 w-2/3 max-w-lg" />
+      <Skeleton className="mt-4 h-5 w-1/3 max-w-xs" />
+      <div className="mt-6 flex gap-3"><Skeleton className="h-12 w-36" /><Skeleton className="h-12 w-32" /></div>
+      <Skeleton className="mt-8 h-24 max-w-3xl" />
+    </div>
+  );
+}
+
