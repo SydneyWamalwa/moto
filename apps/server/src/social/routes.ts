@@ -1,4 +1,4 @@
-import { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
+import express, { Router, type Request, type Response, type NextFunction, type RequestHandler } from 'express';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { DB } from './db.js';
 
@@ -66,7 +66,7 @@ export function socialRouter(db: DB) {
   const auth = (required: boolean) => h(async (req, res, next) => {
     const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
     if (token) req.user = await q.userBySession(sha(token));
-    if (required && !req.user) return res.status(401).json({ error: 'Sign in to Moto Social first.' });
+    if (required && !req.user) return res.status(401).json({ error: 'Please sign in again.' });
     next();
   });
 
@@ -111,6 +111,44 @@ export function socialRouter(db: DB) {
   r.post('/logout', auth(true), h(async (req, res) => {
     await db.run('DELETE FROM sessions WHERE token_hash = ?', sha(req.headers.authorization!.replace(/^Bearer\s+/i, '')));
     res.json({ ok: true });
+  }));
+
+  r.post('/password', auth(true), rateLimit(10, 60_000), h(async (req, res) => {
+    const u = req.user!;
+    const { current, next: pw } = req.body ?? {};
+    if (typeof current !== 'string' || !timingSafeEqual(Buffer.from(hashPassword(current, u.salt), 'hex'), Buffer.from(u.pass_hash, 'hex')))
+      return res.status(401).json({ error: 'Your current password is wrong.' });
+    if (typeof pw !== 'string' || pw.length < 8) return res.status(400).json({ error: 'Use a password of at least 8 characters.' });
+    const salt = randomBytes(16).toString('hex');
+    await db.run('UPDATE users SET pass_hash = ?, salt = ? WHERE id = ?', hashPassword(pw, salt), salt, u.id);
+    // sign out every other device
+    await db.run('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?', u.id, sha(req.headers.authorization!.replace(/^Bearer\s+/i, '')));
+    res.json({ ok: true });
+  }));
+
+  r.delete('/me', auth(true), rateLimit(5, 60_000), h(async (req, res) => {
+    const u = req.user!;
+    const { password } = req.body ?? {};
+    if (typeof password !== 'string' || !timingSafeEqual(Buffer.from(hashPassword(password, u.salt), 'hex'), Buffer.from(u.pass_hash, 'hex')))
+      return res.status(401).json({ error: 'Wrong password.' });
+    for (const sql of ['DELETE FROM sessions WHERE user_id = ?', 'DELETE FROM follows WHERE follower_id = ?1 OR followee_id = ?1', 'DELETE FROM activity WHERE user_id = ?',
+      'DELETE FROM now_playing WHERE user_id = ?', 'DELETE FROM user_data WHERE user_id = ?', 'DELETE FROM users WHERE id = ?']) await db.run(sql, u.id);
+    res.json({ ok: true });
+  }));
+
+  // ---------------- your library, synced across devices ----------------
+  r.get('/data', auth(true), h(async (req, res) => {
+    const row = await db.get('SELECT data, updated_at FROM user_data WHERE user_id = ?', req.user!.id);
+    res.json(row ? { data: JSON.parse(String(row.data)), updatedAt: Number(row.updated_at) } : { data: null, updatedAt: 0 });
+  }));
+
+  r.put('/data', express.json({ limit: '4mb' }), auth(true), h(async (req, res) => {
+    const data = req.body?.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return res.status(400).json({ error: 'Nothing to save.' });
+    const now = Date.now();
+    await db.run('INSERT INTO user_data (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at',
+      req.user!.id, JSON.stringify(data), now);
+    res.json({ ok: true, updatedAt: now });
   }));
 
   r.get('/me', auth(true), h(async (req, res) => {

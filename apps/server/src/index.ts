@@ -22,7 +22,9 @@ export async function createApp() {
   app.use(cors({ exposedHeaders: ['Content-Range', 'Content-Length', 'Accept-Ranges'] }));
   // Never compress media: it adds latency and breaks range requests.
   app.use(compression({ filter: (req, res) => !/^\/api\/(torrent|hls)/.test(req.path) && compression.filter(req, res) }));
-  app.use(express.json({ limit: '256kb' }));
+  const smallJson = express.json({ limit: '256kb' });
+  // synced libraries can be bigger; that route parses its own body
+  app.use((req, res, next) => (req.path === '/api/social/data' ? next() : smallJson(req, res, next)));
 
   const socialDb = config.socialEnabled ? await openDb({ url: config.socialDbUrl, authToken: config.socialDbToken, file: config.socialDb }) : null;
 

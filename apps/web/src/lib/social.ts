@@ -13,8 +13,8 @@ export function currentAccount() {
 
 export class SocialError extends Error { constructor(msg: string, public status: number) { super(msg); } }
 
-export async function social<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const acc = currentAccount();
+export async function social<T>(path: string, init: RequestInit & { json?: unknown; token?: string } = {}): Promise<T> {
+  const acc = init.token !== undefined ? (init.token ? { token: init.token } : undefined) : currentAccount();
   const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   if (acc) headers.Authorization = `Bearer ${acc.token}`;
   if (init.json !== undefined) headers['Content-Type'] = 'application/json';

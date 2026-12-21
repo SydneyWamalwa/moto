@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2, ExternalLink, Youtube, Puzzle } from 'lucide-react';
+import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2, Youtube, Puzzle } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { providerUrl, parseMagnet } from '../lib/providers';
+import { parseMagnet } from '../lib/magnet';
 import type { SourcedStream } from '../lib/addons';
 import { QUALITY_ORDER, qualityOf, isTorrent, streamHints, formatBytes } from '../lib/streams';
 import type { Quality } from '../lib/types';
@@ -19,7 +19,6 @@ export function QualityBadge({ q }: { q: Quality }) {
 
 export interface NoStreamsHelp {
   title: string;
-  providers?: { name: string; logo?: string }[];
   onTrailer?: () => void;
   onMagnet: (s: SourcedStream) => void;
 }
@@ -91,23 +90,10 @@ export function StreamList({ streams, loading, onPlay, help }: { streams: Source
 function NoStreams({ help }: { help: NoStreamsHelp }) {
   const [magnet, setMagnet] = useState('');
   const parsed = parseMagnet(magnet);
-  const services = (help.providers ?? []).map((p) => ({ ...p, url: providerUrl(p.name, help.title) })).filter((p) => p.url);
 
   return (
     <div className="space-y-4 rounded-xl border border-dashed border-white/10 p-4 text-sm">
       <p className="text-ink-300">None of your addons has a stream for this yet. You can still:</p>
-
-      {services.length > 0 && (
-        <div className="space-y-2">
-          {services.map((p) => (
-            <a key={p.name} href={p.url} target="_blank" rel="noopener noreferrer"
-              className="flex items-center gap-3 rounded-xl bg-white/[.04] p-3 font-semibold transition hover:bg-white/[.08]">
-              {p.logo ? <img src={p.logo} alt="" className="h-7 w-7 rounded-lg" /> : <span className="grid h-7 w-7 place-items-center rounded-lg bg-moto-600 text-xs font-extrabold">{p.name[0]}</span>}
-              Watch on {p.name}<ExternalLink className="ml-auto h-4 w-4 text-ink-400" />
-            </a>
-          ))}
-        </div>
-      )}
 
       {help.onTrailer && (
         <button onClick={help.onTrailer} className="flex w-full items-center gap-3 rounded-xl bg-white/[.04] p-3 text-left font-semibold transition hover:bg-white/[.08]">

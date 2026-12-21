@@ -45,7 +45,7 @@ export function MetaRow({ title, subtitle, metas, loading, href, addonId, action
 export function PosterGrid({ metas, addonId }: { metas: MetaPreview[]; addonId?: string }) {
   const square = metas[0]?.posterShape === 'square';
   return (
-    <div className={`grid gap-x-3 gap-y-5 sm:gap-x-4 ${square ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10' : 'grid-cols-2 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8'}`}>
+    <div className={`grid gap-x-2.5 gap-y-4 sm:gap-x-4 sm:gap-y-5 ${square ? 'grid-cols-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10' : 'grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8'}`}>
       {metas.map((m) => <PosterCard key={`${m.type}:${m.id}`} meta={m} addonId={addonId} />)}
     </div>
   );

@@ -45,7 +45,7 @@ export function PosterCard({ meta, addonId, progress, className = '' }: { meta: 
         )}
       </div>
       <div className="mt-2 px-0.5">
-        <p className="truncate text-sm font-medium text-ink-300 group-hover:text-white">{meta.name}</p>
+        <p className="truncate text-[13px] font-medium text-ink-300 group-hover:text-white sm:text-sm">{meta.name}</p>
         {meta.releaseInfo && <p className="truncate text-xs text-ink-400">{meta.releaseInfo}</p>}
       </div>
     </Link>

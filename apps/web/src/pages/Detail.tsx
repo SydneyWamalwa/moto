@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv, UserRound, ExternalLink } from 'lucide-react';
+import { Play, Plus, Check, Heart, Share2, Youtube, CalendarClock, ChevronDown, Tv, UserRound } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
@@ -11,7 +11,6 @@ import { useActiveProfile, useInList, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
 import { StreamList } from '../components/StreamList';
 import { BackButton } from '../components/BackButton';
-import { providerUrl } from '../lib/providers';
 import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { ShareSheet } from '../components/ShareSheet';
@@ -111,7 +110,6 @@ export default function Detail() {
   }, [best, streamsLoading]);
 
   const [trailer, setTrailer] = useState<string | null>(null);
-  const [showStreams, setShowStreams] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   useEffect(() => setLogoFailed(false), [meta?.logo]);
@@ -147,14 +145,14 @@ export default function Detail() {
   return (
     <div className="relative">
       {/* Backdrop */}
-      <div className="absolute inset-x-0 -top-16 h-[75vh] overflow-hidden">
-        {meta.background && <img src={meta.background} alt="" className="h-full w-full object-cover opacity-60" />}
-        <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/70 to-ink-950/20" />
-        <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/50 to-transparent" />
+      <div className="absolute inset-x-0 -top-16 h-[62vh] overflow-hidden sm:h-[75vh]">
+        {(meta.background || meta.poster) && <img src={meta.background ?? meta.poster} alt="" className="h-full w-full object-cover opacity-90 sm:opacity-60" />}
+        <div className="absolute inset-0 bg-gradient-to-t from-ink-950 via-ink-950/60 to-ink-950/10 sm:via-ink-950/70 sm:to-ink-950/20" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-ink-950 via-ink-950/50 to-transparent sm:block" />
       </div>
 
       <div className="relative px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6">
-        <BackButton fallback={isLive ? '/live' : '/discover'} className="mb-4 lg:mb-14" />
+        <BackButton fallback={isLive ? '/live' : '/discover'} className="mb-[24vh] sm:mb-4 lg:mb-14" />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_480px]">
           <div className="animate-fadeUp">
             <div className="flex gap-6">
@@ -190,6 +188,13 @@ export default function Detail() {
               <button onClick={() => setSharing(true)} className="btn-icon h-12 w-12" aria-label="Share"><Share2 className="h-5 w-5" /></button>
             </div>
 
+            {/* Phones and tablets: streams right under the buttons */}
+            <section id="mobile-streams" className="mt-6 scroll-mt-20 rounded-2xl border border-white/10 bg-ink-900/70 p-4 backdrop-blur lg:hidden">
+              <h2 className="mb-3 font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : isLive ? 'Live streams' : 'Streams'}</h2>
+              <StreamList streams={ranked} loading={streamsLoading} onPlay={play}
+                help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
+            </section>
+
             {isLive ? (meta.description && <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-ink-300">{meta.description}</p>) : <Synopsis meta={meta} ratings={ratings} />}
 
             <AwardsCard ratings={ratings} />
@@ -199,11 +204,9 @@ export default function Detail() {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Also available on</p>
                 <div className="flex flex-wrap gap-2">
                   {meta.providers.map((p) => (
-                    <a key={p.name} href={providerUrl(p.name, meta.name)} target="_blank" rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-2 rounded-full bg-white/5 py-1 pr-3 text-xs font-medium transition hover:bg-white/15 ${p.logo ? 'pl-1' : 'pl-3'}`}>
+                    <span key={p.name} className={`inline-flex items-center gap-2 rounded-full bg-white/5 py-1 pr-3 text-xs font-medium ${p.logo ? 'pl-1' : 'pl-3'}`}>
                       {p.logo && <img src={p.logo} alt="" className="h-6 w-6 rounded-full" />}{p.name}
-                      {providerUrl(p.name, meta.name) && <ExternalLink className="h-3 w-3 text-ink-400" />}
-                    </a>
+                    </span>
                   ))}
                 </div>
               </div>
@@ -253,7 +256,7 @@ export default function Detail() {
                     const active = video?.id === v.id;
                     return (
                       <li key={v.id}>
-                        <button onClick={() => { setVideo(v); setShowStreams(true); }}
+                        <button onClick={() => { setVideo(v); if (window.innerWidth < 1024) document.getElementById('mobile-streams')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
                           className={`flex w-full gap-3 rounded-xl p-2 text-left transition ${active ? 'bg-moto-600/15 ring-1 ring-moto-500/50' : 'hover:bg-white/5'}`}>
                           <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg bg-ink-800 sm:w-40">
                             {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover" />}
@@ -276,24 +279,17 @@ export default function Detail() {
           </div>
 
           {/* Streams: side panel on desktop, bottom sheet on mobile */}
-          <aside className={`lg:sticky lg:top-20 lg:block lg:self-start ${showStreams ? 'fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-sm lg:static lg:bg-transparent lg:backdrop-blur-none' : 'hidden'}`}
-            onClick={(e) => e.target === e.currentTarget && setShowStreams(false)}>
-            <div className="safe-bottom max-h-[80vh] w-full overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-900/95 p-4 backdrop-blur-xl lg:max-h-[calc(100vh-6rem)] lg:rounded-2xl lg:bg-ink-900/70">
+          <aside className="hidden lg:sticky lg:top-20 lg:block lg:self-start">
+            <div className="max-h-[calc(100vh-6rem)] w-full overflow-y-auto rounded-2xl border border-white/10 bg-ink-900/70 p-4 backdrop-blur-xl">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : 'Streams'}</h2>
-                <button onClick={() => setShowStreams(false)} className="btn-icon h-8 w-8 lg:hidden" aria-label="Close"><X className="h-4 w-4" /></button>
               </div>
               <StreamList streams={ranked} loading={streamsLoading} onPlay={play}
-                help={isLive ? undefined : { title: meta.name, providers: meta.providers, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
+                help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </div>
           </aside>
         </div>
 
-        {!showStreams && ranked.length > 0 && (
-          <button onClick={() => setShowStreams(true)} className="btn-ghost fixed bottom-24 right-4 z-30 shadow-xl lg:hidden">
-            {ranked.length} streams
-          </button>
-        )}
       </div>
 
       {sharing && (

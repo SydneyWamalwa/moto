@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Menu, HeartHandshake, Keyboard, X } from 'lucide-react';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Menu, HeartHandshake, Keyboard, X, LogOut } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
@@ -9,6 +9,8 @@ import { NotificationBell } from './NotificationBell';
 import { useEpisodeWatcher } from '../hooks/useEpisodeWatcher';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useShortcutsHelp } from './ShortcutsHelp';
+import { useAuth } from '../store/auth';
+import { signOut } from '../lib/sync';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -31,6 +33,7 @@ export function Layout() {
   const [q, setQ] = useState('');
   const [scrolled, setScrolled] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const account = useAuth((s) => s.user);
   useEffect(() => { setDrawer(false); }, [loc.pathname]);
   useEffect(() => {
     if (!drawer) return;
@@ -110,6 +113,11 @@ export function Layout() {
             </span>
           </button>
         )}
+        {account && (
+          <button onClick={() => void signOut()} className="mt-1 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-ink-400 hover:bg-white/5 hover:text-white">
+            <LogOut className="h-5 w-5 shrink-0" />Sign out <span className="ml-auto truncate text-xs">@{account.username}</span>
+          </button>
+        )}
       </aside>
 
       {/* Top bar */}
@@ -117,7 +125,8 @@ export function Layout() {
         <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
           <button onClick={() => setDrawer(true)} className="btn-icon -ml-1 hidden h-10 w-10 shrink-0 sm:inline-flex lg:hidden" aria-label="Open menu"><Menu className="h-5 w-5" /></button>
           <NavLink to="/" className="lg:hidden"><Logo /></NavLink>
-          <form onSubmit={submit} className="relative ml-auto w-full max-w-md lg:ml-0">
+          <NavLink to="/search" className="btn-icon ml-auto h-10 w-10 shrink-0 sm:hidden" aria-label="Search"><Search className="h-5 w-5" /></NavLink>
+          <form onSubmit={submit} className="relative ml-auto hidden w-full max-w-md sm:block lg:ml-0">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} id="moto-search" placeholder="Search movies, shows, channels…  ( / )" aria-label="Search"
               onKeyDown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).blur(); }}

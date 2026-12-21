@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { useProfiles } from './store/profiles';
 import Home from './pages/Home';
 import { ShortcutsHelp } from './components/ShortcutsHelp';
+import { AuthGate } from './components/AuthGate';
 
 const Discover = lazy(() => import('./pages/Discover'));
 const Detail = lazy(() => import('./pages/Detail'));
@@ -35,6 +36,7 @@ export default function App() {
   return (
     // Hash routing works everywhere: web, Electron (file://) and Capacitor.
     <HashRouter>
+      <AuthGate>
       <Suspense fallback={<Fallback />}>
         <Routes>
           <Route path="/profiles" element={<Profiles />} />
@@ -61,6 +63,7 @@ export default function App() {
         </Routes>
       </Suspense>
       <ShortcutsHelp />
+      </AuthGate>
     </HashRouter>
   );
 }

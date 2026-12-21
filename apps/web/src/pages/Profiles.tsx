@@ -5,6 +5,7 @@ import { AVATARS, COLORS, newProfile, useProfiles, type Profile } from '../store
 import { Avatar } from '../components/Avatar';
 import { Logo } from '../components/Logo';
 import { BackButton } from '../components/BackButton';
+import { useAuth } from '../store/auth';
 
 export default function Profiles() {
   const { profiles, select, create, update, remove, activeId } = useProfiles();
@@ -59,7 +60,8 @@ function ProfileEditor({ initial, onSave, onCancel, onDelete, canCancel }: {
   initial?: Profile; canCancel: boolean; onCancel: () => void; onDelete?: () => void;
   onSave: (p: Pick<Profile, 'name' | 'avatar' | 'color' | 'kids'>) => void;
 }) {
-  const [name, setName] = useState(initial?.name ?? '');
+  const authName = useAuth((s) => s.user?.displayName);
+  const [name, setName] = useState(initial?.name ?? (canCancel ? '' : authName?.split(' ')[0] ?? ''));
   const [avatar, setAvatar] = useState(initial?.avatar ?? AVATARS[Math.floor(Math.random() * AVATARS.length)]);
   const [color, setColor] = useState(initial?.color ?? COLORS[0]);
   const [kids, setKids] = useState(initial?.kids ?? false);

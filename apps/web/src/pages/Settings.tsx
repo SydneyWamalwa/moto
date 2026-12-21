@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard } from 'lucide-react';
+import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard, LogOut, Cloud, CloudOff, KeyRound, Trash2 } from 'lucide-react';
+import { useAuth } from '../store/auth';
+import { onSyncStatus, signOut, type SyncStatus } from '../lib/sync';
+import { social, SocialError } from '../lib/social';
 import { SUBTITLE_LANGUAGES, languageName } from '../lib/subtitles';
 import { useShortcutsHelp } from '../components/ShortcutsHelp';
 import { useSettings } from '../store/settings';
@@ -30,6 +33,8 @@ export default function Settings() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pt-2 sm:px-6 lg:px-8">
       <h1 className="font-display text-3xl font-extrabold tracking-tight">Settings</h1>
+
+      <AccountSection />
 
       <Section title="Playback" desc={`Preferences for ${profile.name}`}>
         <Field label="Preferred quality" hint="Moto picks the closest stream to this. Lower it on slow or metered connections.">
@@ -146,6 +151,62 @@ function MagnetTool() {
           ))}
         </ul>
       )}
+    </Section>
+  );
+}
+
+function AccountSection() {
+  const { token, user } = useAuth();
+  const [sync, setSync] = useState<SyncStatus>('idle');
+  const [panel, setPanel] = useState<'none' | 'password' | 'delete'>('none');
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const off = onSyncStatus(setSync); return () => { off(); }; }, []);
+  if (!token || !user) return null;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setMsg(null);
+    try {
+      if (panel === 'password') {
+        await social('/password', { method: 'POST', json: { current: a, next: b }, token });
+        setMsg({ ok: true, text: 'Password changed. Other devices were signed out.' }); setPanel('none');
+      } else {
+        await social('/me', { method: 'DELETE', json: { password: a }, token });
+        useAuth.getState().clear();
+        await signOut();
+      }
+      setA(''); setB('');
+    } catch (x) { setMsg({ ok: false, text: x instanceof SocialError ? x.message : 'Could not reach the server.' }); } finally { setBusy(false); }
+  };
+
+  return (
+    <Section title="Account">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="grid h-12 w-12 place-items-center rounded-full text-2xl" style={{ background: user.color }}>{user.avatar}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold">{user.displayName}</p>
+          <p className="text-sm text-ink-400">@{user.username}</p>
+        </div>
+        <span className="inline-flex basis-full items-center gap-1.5 text-xs text-ink-400 sm:basis-auto">
+          {sync === 'offline' ? <><CloudOff className="h-4 w-4 text-amber-400" />Offline, will retry</> : sync === 'saving' ? <><Loader2 className="h-4 w-4 animate-spin" />Saving…</> : <><Cloud className="h-4 w-4 text-emerald-400" />Synced to your account</>}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={() => void signOut()} className="btn-ghost"><LogOut className="h-4 w-4" />Sign out</button>
+        <button onClick={() => { setPanel(panel === 'password' ? 'none' : 'password'); setMsg(null); }} className="btn-ghost"><KeyRound className="h-4 w-4" />Change password</button>
+        <button onClick={() => { setPanel(panel === 'delete' ? 'none' : 'delete'); setMsg(null); }} className="btn-ghost text-moto-300"><Trash2 className="h-4 w-4" />Delete account</button>
+      </div>
+      {panel !== 'none' && (
+        <form onSubmit={submit} className="space-y-3 rounded-xl bg-white/[.03] p-4">
+          {panel === 'delete' && <p className="text-sm text-ink-300">This permanently deletes your account, profiles, library and Friends activity. Enter your password to confirm.</p>}
+          <input type="password" value={a} onChange={(e) => setA(e.target.value)} required placeholder={panel === 'password' ? 'Current password' : 'Password'} autoComplete="current-password" className="input" />
+          {panel === 'password' && <input type="password" value={b} onChange={(e) => setB(e.target.value)} required minLength={8} placeholder="New password (8+ characters)" autoComplete="new-password" className="input" />}
+          <button className="btn-primary" disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : panel === 'password' ? 'Change password' : 'Delete my account'}</button>
+        </form>
+      )}
+      {msg && <p className={`text-sm ${msg.ok ? 'text-emerald-400' : 'text-moto-300'}`}>{msg.text}</p>}
     </Section>
   );
 }

@@ -114,7 +114,7 @@ export default function Discover() {
       )}
 
       {metas.length ? <PosterGrid metas={metas} addonId={sel?.addon.manifest.id} /> : loading || addonsLoading ? (
-        <div className="grid grid-cols-2 gap-4 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
           {Array.from({ length: 18 }, (_, i) => <Skeleton key={i} className="aspect-[2/3]" />)}
         </div>
       ) : <p className="py-16 text-center text-ink-400">Nothing here yet. Try another catalog or filter.</p>}
