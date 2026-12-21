@@ -90,7 +90,7 @@ export default function Detail() {
   const prefQuality = profile?.prefs.quality ?? '1080p';
   const ranked = useMemo(() => rankStreams(streams, prefQuality, { bandwidth: bw }), [streams, prefQuality, bw]);
   const netNote = bw !== undefined && bw < 6e6
-    ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead on this device so it plays without stopping.`
+    ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead while you watch so it plays without stopping.`
     : undefined;
   const best = ranked[0];
 

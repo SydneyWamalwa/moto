@@ -1,22 +1,25 @@
 /**
- * Load ahead: save the movie or episode being watched onto this device, from the playhead to the
- * end, as fast as the connection allows. The service worker (public/sw.js) then plays from these
- * saved pieces, so a weak Wi-Fi connection only delays the start: never the middle of the film.
+ * Load ahead: while a movie or episode plays, fetch the rest of it from the playhead to the end as
+ * fast as the connection allows, into the browser's temporary storage for this app. The service
+ * worker (public/sw.js) plays from those pieces, so weak Wi-Fi only delays the start, never the middle.
+ *
+ * Temporary only: pieces are deleted as soon as the player closes or switches stream, and anything
+ * left behind (a crash, a closed tab) is wiped the next time the app opens. Nothing is kept as a
+ * download, and only the title being watched is ever held.
  *
  * Works for files the browser plays directly (MP4/WebM served with byte ranges).
  */
 
 export const MEDIA_CACHE = 'moto-media-v1';
 export const CHUNK = 2 * 1024 * 1024; // must match sw.js
-const KEEP_TITLES = 2;
 const WORKERS = 2;
 
 const keyFor = (path: string, part: number | 'meta') => `/__media${path}/${part}`;
 
 export interface LoadAheadStatus {
   total: number;
-  /** bytes saved on the device */
-  saved: number;
+  /** bytes loaded ahead so far */
+  loaded: number;
   /** download speed for this file, bytes/s */
   rate: number;
   done: boolean;
@@ -25,20 +28,9 @@ export interface LoadAheadStatus {
 /** Needs Cache Storage and a service worker that controls the page (production builds). */
 export const loadAheadAvailable = () => typeof caches !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
 
-/** Drop saved titles beyond the newest few, so the device doesn't fill up. */
-async function evict(cache: Cache, keepPath: string) {
-  const keys = await cache.keys();
-  const metas = keys.filter((k) => k.url.endsWith('/meta'));
-  const titles: { path: string; at: number }[] = [];
-  for (const m of metas) {
-    const path = new URL(m.url).pathname.replace(/^\/__media/, '').replace(/\/meta$/, '');
-    const at = (await (await cache.match(m))?.json().catch(() => null))?.at ?? 0;
-    titles.push({ path, at: path === keepPath ? Infinity : at });
-  }
-  titles.sort((a, b) => b.at - a.at);
-  const drop = new Set(titles.slice(KEEP_TITLES).map((t) => t.path));
-  if (!drop.size) return;
-  await Promise.all(keys.filter((k) => [...drop].some((p) => new URL(k.url).pathname.startsWith(`/__media${p}/`))).map((k) => cache.delete(k)));
+/** Delete everything loaded ahead (called when the app starts, to clear anything left behind). */
+export function clearLoadedAhead() {
+  if (typeof caches !== 'undefined') void caches.delete(MEDIA_CACHE).catch(() => {});
 }
 
 export class LoadAhead {
@@ -59,10 +51,10 @@ export class LoadAhead {
   }
 
   get status(): LoadAheadStatus {
-    return { total: this.total, saved: Math.min(this.total, this.have.size * CHUNK), rate: this.rate, done: this.total > 0 && this.have.size >= this.parts };
+    return { total: this.total, loaded: Math.min(this.total, this.have.size * CHUNK), rate: this.rate, done: this.total > 0 && this.have.size >= this.parts };
   }
 
-  /** Bytes saved without a gap from this position onwards. */
+  /** Bytes loaded without a gap from this position onwards. */
   aheadOf(byte: number): number {
     if (!this.parts) return 0;
     let i = Math.floor(byte / CHUNK);
@@ -82,6 +74,14 @@ export class LoadAhead {
     this.ctrl.abort();
   }
 
+  /** Stop and delete every piece of this title (the player closed or switched stream). */
+  async clear() {
+    this.stop();
+    const cache = await caches.open(MEDIA_CACHE);
+    const prefix = `/__media${this.path}/`;
+    await Promise.all((await cache.keys()).filter((k) => new URL(k.url).pathname.startsWith(prefix)).map((k) => cache.delete(k)));
+  }
+
   async start() {
     this.cache = await caches.open(MEDIA_CACHE);
     const metaKey = keyFor(this.path, 'meta');
@@ -94,7 +94,6 @@ export class LoadAhead {
     }
     meta.at = Date.now();
     await this.cache.put(metaKey, new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
-    await evict(this.cache, this.path);
 
     this.total = meta.total;
     this.parts = Math.ceil(this.total / CHUNK);
@@ -135,7 +134,7 @@ export class LoadAhead {
       this.inflight.add(i);
       try {
         const key = keyFor(this.path, i);
-        if (await this.cache.match(key)) { this.have.add(i); continue; } // the service worker saved it already
+        if (await this.cache.match(key)) { this.have.add(i); continue; } // the service worker fetched it already
         const start = i * CHUNK;
         const end = Math.min(this.total, start + CHUNK) - 1;
         const t0 = performance.now();

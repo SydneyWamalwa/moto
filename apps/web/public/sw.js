@@ -1,5 +1,6 @@
 // Moto service worker: caches the app shell for instant start-up, and plays movies and episodes
-// from the copy "load ahead" saves on this device (src/lib/loadAhead.ts). Other API calls are never cached.
+// from the pieces "load ahead" fetched into temporary storage (src/lib/loadAhead.ts); the app deletes
+// them when the player closes. Other API calls are never cached.
 const CACHE = 'moto-shell-v1';
 const MEDIA = 'moto-media-v1';
 const CHUNK = 2 * 1024 * 1024; // must match loadAhead.ts
@@ -10,7 +11,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/** Answer a video range request from saved pieces, saving missing ones from the network as it goes. */
+/** Answer a video range request from loaded pieces, fetching missing ones from the network as it goes. */
 async function fromSaved(req, path) {
   const cache = await caches.open(MEDIA);
   const metaRes = await cache.match(`/__media${path}/meta`);
@@ -26,8 +27,8 @@ async function fromSaved(req, path) {
     const key = `/__media${path}/${i}`;
     let hit = await cache.match(key);
     if (!hit) {
-      if (parts.length) { end = i * CHUNK - 1; break; } // reply with what's saved; the player asks again
-      // The playhead is past what's saved: fetch this piece now, keep it, and reply with it
+      if (parts.length) { end = i * CHUNK - 1; break; } // reply with what's loaded; the player asks again
+      // The playhead is past what's loaded: fetch this piece now, keep it for this session, reply with it
       const a = i * CHUNK, b = Math.min(total, a + CHUNK) - 1;
       const res = await fetch(req.url, { headers: { Range: `bytes=${a}-${b}`, 'x-moto-prefetch': '1' } });
       if (res.status !== 206) return fetch(req);

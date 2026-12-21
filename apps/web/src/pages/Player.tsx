@@ -329,7 +329,7 @@ export default function Player() {
 
   const lastSeek = useRef(0);
 
-  // ---------- load ahead: keep the quality, save the file on this device, play without stopping ----------
+  // ---------- load ahead: keep the quality, fetch ahead into temporary storage, play without stopping ----------
   const [saved, setSaved] = useState<LoadAheadStatus | null>(null);
   const [hold, setHold] = useState<{ need: number; ahead: number; eta: number } | null>(null);
   const playAnyway = useRef(false);
@@ -358,8 +358,10 @@ export default function Player() {
     if (v.readyState >= 1) decide(); else v.addEventListener('loadedmetadata', decide, { once: true });
     v.addEventListener('waiting', onWaiting);
     v.addEventListener('seeking', onSeeking);
+    const onLeave = () => { void la?.clear(); }; // closing the tab clears it too (and app start, as a backstop)
+    window.addEventListener('pagehide', onLeave);
 
-    // If the download is slower than the film, wait (once) until enough is saved to play to the end
+    // If the download is slower than the film, wait until enough is loaded to play to the end
     const tick = setInterval(() => {
       if (!la || !v.duration) return;
       const st = la.status;
@@ -385,7 +387,8 @@ export default function Player() {
       v.removeEventListener('loadedmetadata', decide);
       v.removeEventListener('waiting', onWaiting);
       v.removeEventListener('seeking', onSeeking);
-      la?.stop();
+      window.removeEventListener('pagehide', onLeave);
+      void la?.clear(); // temporary: nothing stays once you stop watching or switch stream
     };
   }, [source, stream, isLive, profile?.prefs.reduceData]);
 
@@ -785,7 +788,7 @@ export default function Player() {
               <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{stats.peers}</span>
               <span className="inline-flex items-center gap-1.5"><Gauge className="h-3.5 w-3.5" />{formatSpeed(stats.downloadSpeed)}</span>
               <span>{Math.round((stats.progress ?? 0) * 100)}% cached</span>
-              {saved && saved.total > 0 && <span className="inline-flex items-center gap-1.5 text-emerald-300" title="Saved on this device so it plays without stopping"><Download className="h-3.5 w-3.5" />{saved.done ? 'Saved' : `${Math.round((saved.saved / saved.total) * 100)}% saved`}</span>}
+              {saved && saved.total > 0 && <span className="inline-flex items-center gap-1.5 text-emerald-300" title="Loaded ahead so it plays without stopping. Cleared when you close the player."><Download className="h-3.5 w-3.5" />{saved.done ? 'Fully loaded' : `${Math.round((saved.loaded / saved.total) * 100)}% loaded`}</span>}
             </div>
           )}
           {isLive && <span className="inline-flex items-center gap-1.5 rounded-full bg-moto-600 px-3 py-1 text-xs font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />LIVE</span>}

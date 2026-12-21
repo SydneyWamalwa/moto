@@ -73,7 +73,7 @@ function foreignOnly(s: SourcedStream): boolean {
     || /\b(dual|lat(ino)?|castellano|vostfr|truefrench|french|ita|rus|nordic|hindi|tamil|telugu|dublado)\b/i.test(text);
 }
 
-/** The file plays without conversion (MP4/WebM), so it can be saved ahead on the device. */
+/** The file plays without conversion (MP4/WebM), so it can be loaded ahead while playing. */
 export const webReadyFile = (s: SourcedStream) => /\.(mp4|m4v|webm)\b/i.test(`${s.behaviorHints?.filename ?? ''} ${s.title ?? ''}`) || /\bYTS\b/.test(s.title ?? '');
 
 export function rankStreams(streams: SourcedStream[], preferred: Quality, net: { bandwidth?: number } = {}) {

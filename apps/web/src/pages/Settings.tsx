@@ -48,7 +48,7 @@ export default function Settings() {
           </select>
         </Field>
         <Toggle label="Autoplay next episode" value={p.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
-        <Toggle label="Data saver" hint="Prefer 720p and below, cap live TV at 720p, and don't save movies ahead on this device." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
+        <Toggle label="Data saver" hint="Prefer 720p and below, cap live TV at 720p, and don't load movies ahead while playing." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
       </Section>
 
       <Section title="Subtitles" desc="Moto finds subtitles from your addons (OpenSubtitles is on by default) and from inside torrents. You can also load your own .srt file while watching.">
