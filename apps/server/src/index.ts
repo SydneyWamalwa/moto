@@ -3,7 +3,8 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import { addonRequestHandler } from '@moto/addon-sdk';
 import { config } from './config.js';
@@ -21,6 +22,12 @@ import { officialAddons } from './addons/registry.js';
 export async function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // A Moto server on someone's own computer is called from the hosted site (https://…onrender.com).
+  // Chrome only allows a public page to reach a local server if the preflight says so.
+  app.use((req, res, next) => {
+    if (req.method === 'OPTIONS' && req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    next();
+  });
   app.use(cors({ exposedHeaders: ['Content-Range', 'Content-Length', 'Accept-Ranges'] }));
   // Never compress media: it adds latency and breaks range requests.
   app.use(compression({ filter: (req, res) => !/^\/api\/(torrent|hls)/.test(req.path) && compression.filter(req, res) }));
@@ -87,4 +94,6 @@ export async function start(port = config.port): Promise<Server> {
 }
 
 // Run directly (not when imported by the desktop app)
-if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith('index.ts')) void start();
+// (compare file paths, not URLs: on Windows argv is C:\... while import.meta.url is file:///C:/...)
+const entry = process.argv[1] ? resolve(process.argv[1]) : '';
+if (entry === fileURLToPath(import.meta.url) || entry.endsWith('index.ts')) void start();

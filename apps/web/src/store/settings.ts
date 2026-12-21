@@ -8,6 +8,9 @@ interface SettingsState {
   /** Optional separate Moto Social server, so many people's apps share one community. Empty = streaming server. */
   socialUrl: string;
   setSocialUrl: (u: string) => void;
+  /** A Moto app on this computer that plays torrents over this device's own connection. Empty = off. */
+  streamUrl: string;
+  setStreamUrl: (u: string) => void;
 }
 
 export const useSettings = create<SettingsState>()(persist((set) => ({
@@ -15,4 +18,6 @@ export const useSettings = create<SettingsState>()(persist((set) => ({
   setServerUrl: (serverUrl) => set({ serverUrl }),
   socialUrl: import.meta.env.VITE_SOCIAL_URL ?? '',
   setSocialUrl: (socialUrl) => set({ socialUrl }),
+  streamUrl: '',
+  setStreamUrl: (streamUrl) => set({ streamUrl }),
 }), { name: 'moto.settings' }));

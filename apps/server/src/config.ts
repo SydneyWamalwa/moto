@@ -21,6 +21,9 @@ export const config = {
   cacheMaxBytes: Number(process.env.CACHE_MAX_GB ?? 20) * 1024 ** 3,
   /** Folder with the built web app, served at "/". */
   webDir: process.env.WEB_DIR ? resolve(process.env.WEB_DIR) : resolve(import.meta.dirname, '../../web/dist'),
+  /** ffmpeg / ffprobe binaries (the desktop app points these at its bundled copies). */
+  ffmpeg: process.env.FFMPEG_PATH || 'ffmpeg',
+  ffprobe: process.env.FFPROBE_PATH || 'ffprobe',
   /** Public URL used when built-in addons refer to themselves. */
   publicUrl: process.env.PUBLIC_URL ?? '',
 };

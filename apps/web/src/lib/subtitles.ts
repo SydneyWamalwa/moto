@@ -1,5 +1,5 @@
 import type { LoadedAddon } from './addons';
-import { serverUrl } from './server';
+import { serverUrl, streamUrl } from './server';
 
 export interface Cue { start: number; end: number; text: string }
 export interface SubTrack { id: string; lang: string; label: string; source: string; url?: string; hlsIndex?: number; cues?: Cue[] }
@@ -82,10 +82,10 @@ export async function fetchAddonSubtitles(addons: LoadedAddon[], type: string, i
 /** .srt / .vtt files shipped inside the torrent. */
 export async function fetchTorrentSubtitles(infoHash: string): Promise<SubTrack[]> {
   try {
-    const r = await fetch(`${serverUrl()}/api/subtitles/torrent/${infoHash}`, { signal: AbortSignal.timeout(15000) });
+    const r = await fetch(`${streamUrl()}/api/subtitles/torrent/${infoHash}`, { signal: AbortSignal.timeout(15000) });
     if (!r.ok) return [];
     const files = (await r.json()) as { index: number; name: string; lang: string }[];
-    return files.map((f) => ({ id: `torrent:${f.index}`, lang: f.lang, label: `${languageName(f.lang)} · ${f.name}`, source: 'In torrent', url: `${serverUrl()}/api/subtitles/torrent/${infoHash}/${f.index}.vtt` }));
+    return files.map((f) => ({ id: `torrent:${f.index}`, lang: f.lang, label: `${languageName(f.lang)} · ${f.name}`, source: 'In torrent', url: `${streamUrl()}/api/subtitles/torrent/${infoHash}/${f.index}.vtt` }));
   } catch { return []; }
 }
 

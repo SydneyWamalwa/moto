@@ -60,6 +60,8 @@ export interface Profile {
     subtitlesOn?: boolean;
     subtitleSize?: 'sm' | 'md' | 'lg' | 'xl';
     subtitleStyle?: 'shadow' | 'box' | 'yellow';
+    /** Audio language to pick when a file has several (dubbed releases). 'original' = the file's default. Unset = English. */
+    audioLang?: string;
     region: string;
     reduceData: boolean;
   };

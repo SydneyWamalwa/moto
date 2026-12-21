@@ -9,6 +9,54 @@ export function serverUrl(): string {
   return 'http://127.0.0.1:11470';
 }
 
+declare global {
+  interface Window {
+    /** Set by the Moto desktop app (apps/desktop/preload.cjs). */
+    moto?: { platform: string; desktop: boolean; streamUrl?: string };
+  }
+}
+
+/**
+ * Where torrents play from. Torrents download on whichever machine runs this server, so a Moto app
+ * on the viewer's own computer (desktop app, or found from Settings) streams over their own internet,
+ * far faster than a shared cloud server. Everything else (addons, catalogs, live TV) stays on serverUrl().
+ */
+let localAlive = false;
+export function streamUrl(): string {
+  const desktop = typeof window !== 'undefined' ? window.moto?.streamUrl : undefined;
+  if (desktop) return desktop.replace(/\/+$/, '');
+  const local = useSettings.getState().streamUrl.trim().replace(/\/+$/, '');
+  if (local && localAlive) return local;
+  return serverUrl();
+}
+/** Streaming from this computer right now (desktop app or a local Moto found in Settings). */
+export const streamingLocally = () => streamUrl() !== serverUrl();
+
+/** Ports the desktop app listens on (11470 is left to Stremio, which many people also run). */
+export const LOCAL_PORTS = [11475, 11476, 11477, 11478, 11479];
+
+async function isMoto(url: string, timeout = 1500) {
+  try {
+    const r = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(timeout) });
+    return r.ok && (await r.json())?.name === 'Moto';
+  } catch {
+    return false;
+  }
+}
+
+/** Re-check the saved local server (app start, and before playing). Falls back to the cloud quietly. */
+export async function checkLocalStreamer(): Promise<boolean> {
+  const saved = useSettings.getState().streamUrl.trim().replace(/\/+$/, '');
+  localAlive = saved ? await isMoto(saved) : false;
+  return localAlive;
+}
+
+/** Look for the Moto desktop app on this computer. Returns its address, or null. */
+export async function findLocalStreamer(): Promise<string | null> {
+  const hits = await Promise.all(LOCAL_PORTS.map(async (p) => ((await isMoto(`http://127.0.0.1:${p}`, 2500)) ? `http://127.0.0.1:${p}` : null)));
+  return hits.find(Boolean) ?? null;
+}
+
 export interface Health { name: string; version: string; tmdb: boolean; region: string; omdb?: boolean; social?: boolean; trakt?: boolean; catalogs?: 'tmdb' | 'trakt' | null }
 
 export async function checkServer(url = serverUrl()): Promise<Health | null> {
@@ -24,11 +72,11 @@ const trackers = (s: Stream) => (s.sources ?? []).filter((x) => x.startsWith('tr
 
 export function torrentUrl(s: Stream & { infoHash: string }) {
   const q = trackers(s);
-  return `${serverUrl()}/api/torrent/${s.infoHash}/${s.fileIdx ?? -1}${q ? `?${q}` : ''}`;
+  return `${streamUrl()}/api/torrent/${s.infoHash}/${s.fileIdx ?? -1}${q ? `?${q}` : ''}`;
 }
 
 export const torrentPath = (infoHash: string, idx: number | undefined, suffix = '') =>
-  `${serverUrl()}/api/torrent/${infoHash}/${idx ?? -1}${suffix}`;
+  `${streamUrl()}/api/torrent/${infoHash}/${idx ?? -1}${suffix}`;
 
 /** Live/HTTP streams that need headers, CORS or are http on an https page go through the proxy. */
 export function proxiedUrl(url: string, headers?: Record<string, string>) {
@@ -44,7 +92,7 @@ export function prefetchTorrent(s: Stream) {
 }
 
 export async function resolveTorrentUrl(torrentFileUrl: string): Promise<{ infoHash: string }> {
-  const r = await fetch(`${serverUrl()}/api/torrent`, {
+  const r = await fetch(`${streamUrl()}/api/torrent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torrentUrl: torrentFileUrl }),
   });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not load torrent');
@@ -52,7 +100,7 @@ export async function resolveTorrentUrl(torrentFileUrl: string): Promise<{ infoH
 }
 
 export async function addTorrentFile(torrentFile: string) {
-  const r = await fetch(`${serverUrl()}/api/torrent`, {
+  const r = await fetch(`${streamUrl()}/api/torrent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torrentFile }),
   });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not open that .torrent file');
@@ -60,7 +108,7 @@ export async function addTorrentFile(torrentFile: string) {
 }
 
 export async function addMagnet(magnet: string) {
-  const r = await fetch(`${serverUrl()}/api/torrent`, {
+  const r = await fetch(`${streamUrl()}/api/torrent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ magnet }),
   });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not load magnet');

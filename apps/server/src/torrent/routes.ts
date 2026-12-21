@@ -15,7 +15,7 @@ let ffmpegAvailable: boolean | null = null;
 function hasFfmpeg(): Promise<boolean> {
   if (ffmpegAvailable !== null) return Promise.resolve(ffmpegAvailable);
   return new Promise((resolve) => {
-    const p = spawn('ffmpeg', ['-version']);
+    const p = spawn(config.ffmpeg, ['-version']);
     p.on('error', () => resolve((ffmpegAvailable = false)));
     p.on('exit', (code) => resolve((ffmpegAvailable = code === 0)));
   });
@@ -103,15 +103,21 @@ torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
 torrentRouter.get('/:hash/:idx/probe', async (req, res) => {
   if (!(await hasFfmpeg())) return res.status(501).json({ error: 'ffmpeg not installed' });
   const input = `http://127.0.0.1:${config.port}/api/torrent/${req.params.hash}/${req.params.idx}`;
-  const p = spawn('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', input]);
+  const p = spawn(config.ffprobe, ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', input]);
   let out = '';
   p.stdout.on('data', (d) => (out += d));
   p.on('exit', () => {
     try {
       const j = JSON.parse(out);
       const v = j.streams.find((s: { codec_type: string }) => s.codec_type === 'video');
-      const a = j.streams.find((s: { codec_type: string }) => s.codec_type === 'audio');
-      res.json({ duration: Number(j.format.duration) || 0, videoCodec: v?.codec_name, pixFmt: v?.pix_fmt, audioCodec: a?.codec_name, height: v?.height });
+      type S = { codec_type: string; codec_name?: string; channels?: number; tags?: { language?: string; title?: string }; disposition?: { default?: number } };
+      const audios = (j.streams as S[]).filter((s) => s.codec_type === 'audio');
+      const a = audios[0];
+      res.json({
+        duration: Number(j.format.duration) || 0, videoCodec: v?.codec_name, pixFmt: v?.pix_fmt, audioCodec: a?.codec_name, height: v?.height,
+        // every audio track (dubs, commentary…): `index` is what /remux?a= takes
+        audio: audios.map((s, index) => ({ index, lang: s.tags?.language ?? '', title: s.tags?.title ?? '', codec: s.codec_name ?? '', channels: s.channels ?? 0, default: Boolean(s.disposition?.default) })),
+      });
     } catch {
       res.status(500).json({ error: 'probe failed' });
     }
@@ -129,11 +135,13 @@ torrentRouter.get('/:hash/:idx/remux', async (req, res) => {
   const input = `http://127.0.0.1:${config.port}/api/torrent/${req.params.hash}/${req.params.idx}`;
   const t = Math.max(0, Number(req.query.t) || 0);
   const copyVideo = req.query.v !== 'transcode';
+  // which audio track (language) to play: index among the file's audio tracks, from /probe
+  const audio = Math.min(63, Math.max(0, Math.floor(Number(req.query.a) || 0)));
   const args = [
     '-hide_banner', '-loglevel', 'error',
     ...(t ? ['-ss', String(t)] : []),
     '-i', input,
-    '-map', '0:v:0', '-map', '0:a:0?',
+    '-map', '0:v:0', '-map', `0:a:${audio}?`,
     // Transcoding (HEVC, AV1, 10-bit, XviD…): 8-bit H.264, at most 720p so it keeps up in real time
     // `tag=hvc1`: label copied HEVC the way Chrome and Safari require (ffmpeg writes hev1 by default)
     ...(copyVideo ? ['-c:v', 'copy', ...(req.query.tag === 'hvc1' ? ['-tag:v', 'hvc1'] : [])] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '23', '-vf', "scale=-2:'min(720,ih)'", '-pix_fmt', 'yuv420p', '-threads', '0']),
@@ -141,7 +149,7 @@ torrentRouter.get('/:hash/:idx/remux', async (req, res) => {
     '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
     '-f', 'mp4', 'pipe:1',
   ];
-  const ff = spawn('ffmpeg', args);
+  const ff = spawn(config.ffmpeg, args);
   res.setHeader('Content-Type', 'video/mp4');
   ff.stdout.pipe(res);
   ff.on('error', () => res.end());

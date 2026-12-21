@@ -6,7 +6,7 @@ export const useShortcutsHelp = create<{ open: boolean; set: (v: boolean) => voi
 const GROUPS: { title: string; keys: [string, string][] }[] = [
   { title: 'Anywhere', keys: [['/', 'Search'], ['?', 'Show this help'], ['m', 'Open / close the menu'], ['g h', 'Go home'], ['g d', 'Discover'], ['g l', 'Live TV'], ['g f', 'Friends'], ['g p', 'People'], ['g b', 'Library'], ['g c', 'Calendar'], ['g r', 'Replay'], ['g s', 'Settings'], ['Esc', 'Close / go back']] },
   { title: 'Title page', keys: [['Enter', 'Play'], ['w', 'Add to watchlist'], ['f', 'Favourite'], ['t', 'Trailer'], ['s', 'Share'], ['n / p', 'Next / previous episode']] },
-  { title: 'Player', keys: [['Space / k', 'Play / pause'], ['← / j', 'Back 10 s'], ['→ / l', 'Forward 10 s'], ['↑ / ↓', 'Volume'], ['m', 'Mute'], ['f', 'Fullscreen'], ['0–9', 'Jump to 0–90 %'], ['< / >', 'Slower / faster'], ['c', 'Subtitles on / off'], ['[ / ]', 'Subtitle delay −/+ 0.1 s'], ['n', 'Next episode'], ['p', 'Picture-in-picture'], ['s', 'Share'], ['i', 'Stream stats']] },
+  { title: 'Player', keys: [['Space / k', 'Play / pause'], ['← / j', 'Back 10 s'], ['→ / l', 'Forward 10 s'], ['↑ / ↓', 'Volume'], ['m', 'Mute'], ['f', 'Fullscreen'], ['0–9', 'Jump to 0–90 %'], ['< / >', 'Slower / faster'], ['c', 'Subtitles on / off'], ['[ / ]', 'Subtitle delay −/+ 0.1 s'], ['n', 'Next episode'], ['e', 'Episodes'], ['p', 'Picture-in-picture'], ['s', 'Share'], ['i', 'Stream stats']] },
   { title: 'Replay', keys: [['← / →', 'Previous / next'], ['Space', 'Pause']] },
 ];
 

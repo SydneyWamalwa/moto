@@ -1,3 +1,4 @@
+import './nativeGuard.js';
 import WebTorrent, { type Torrent, type TorrentFile } from 'webtorrent';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';

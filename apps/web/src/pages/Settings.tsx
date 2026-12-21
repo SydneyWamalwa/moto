@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard, LogOut, FolderOpen, Cloud, CloudOff, KeyRound, Trash2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard, LogOut, FolderOpen, Cloud, CloudOff, KeyRound, Trash2, Monitor, Download } from 'lucide-react';
 import { useAuth } from '../store/auth';
 import { onSyncStatus, signOut, type SyncStatus } from '../lib/sync';
 import { social, SocialError } from '../lib/social';
@@ -10,7 +10,7 @@ import { useSettings } from '../store/settings';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
 import { useAsync } from '../hooks/useAsync';
-import { addMagnet, addTorrentFile, checkServer, serverUrl } from '../lib/server';
+import { addMagnet, addTorrentFile, checkLocalStreamer, checkServer, findLocalStreamer, serverUrl } from '../lib/server';
 import { countryName, flag } from '../lib/geo';
 import { formatBytes } from '../lib/streams';
 import type { Quality } from '../lib/types';
@@ -45,6 +45,12 @@ export default function Settings() {
         <Field label="Region" hint="Used for “where to watch” catalogs (Netflix, Showmax, Prime…).">
           <select value={p.region} onChange={(e) => setPrefs({ region: e.target.value })} className="input w-auto">
             {REGIONS.map((r) => <option key={r} value={r}>{flag(r)} {countryName(r)}</option>)}
+          </select>
+        </Field>
+        <Field label="Audio language" hint="For releases with several languages (dubbed or dual audio), Moto starts on this one. You can switch any time from the player's settings button.">
+          <select value={p.audioLang ?? 'en'} onChange={(e) => setPrefs({ audioLang: e.target.value })} className="input w-auto">
+            <option value="original">Original (as released)</option>
+            {SUBTITLE_LANGUAGES.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </select>
         </Field>
         <Toggle label="Autoplay next episode" value={p.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
@@ -89,6 +95,8 @@ export default function Settings() {
         <button onClick={() => openHelp(true)} className="btn-ghost"><Keyboard className="h-4 w-4" />Show keyboard shortcuts</button>
       </Section>
 
+      <LocalStreaming />
+
       <Section title="Streaming server" desc="The Moto server handles torrents, live TV proxying and the official addons. The desktop app runs one for you.">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setServerUrl(draft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
@@ -107,6 +115,51 @@ export default function Settings() {
 
       <MagnetTool />
     </div>
+  );
+}
+
+const DESKTOP_DOWNLOAD = 'https://github.com/SydneyWamalwa/moto/releases/latest';
+
+/**
+ * Movies and episodes download on whichever machine runs the Moto server. The shared cloud server is
+ * small, so the Moto desktop app on the viewer's own computer is much faster: it uses their own internet.
+ */
+function LocalStreaming() {
+  const { streamUrl, setStreamUrl } = useSettings();
+  const [state, setState] = useState<'idle' | 'finding' | 'on' | 'missing' | 'off-air'>('idle');
+  const desktop = window.moto?.desktop;
+
+  useEffect(() => {
+    if (!streamUrl || desktop) return;
+    void checkLocalStreamer().then((ok) => setState(ok ? 'on' : 'off-air'));
+  }, [streamUrl, desktop]);
+
+  const find = async () => {
+    setState('finding');
+    const url = await findLocalStreamer();
+    if (url) { setStreamUrl(url); await checkLocalStreamer(); setState('on'); } else setState('missing');
+  };
+
+  return (
+    <Section title="Stream on this computer" desc="Movies and episodes download on the machine that streams them. With the Moto app on your computer they come straight over your own internet, so they start faster and stop buffering.">
+      {desktop ? (
+        <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-400" />You’re using the Moto app: everything streams on this computer.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-3">
+            {streamUrl
+              ? <button onClick={() => { setStreamUrl(''); setState('idle'); void checkLocalStreamer(); }} className="btn-ghost">Stop streaming on this computer</button>
+              : <button onClick={() => void find()} disabled={state === 'finding'} className="btn-primary">{state === 'finding' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}Use the Moto app on this computer</button>}
+            <a href={DESKTOP_DOWNLOAD} target="_blank" rel="noreferrer" className="btn-ghost"><Download className="h-4 w-4" />Get the Moto app for Windows, Mac or Linux</a>
+          </div>
+          <p className="mt-3 flex items-center gap-2 text-sm">
+            {state === 'on' && <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Streaming on this computer ({streamUrl.replace(/^https?:\/\//, '')}).</>}
+            {state === 'off-air' && <><XCircle className="h-4 w-4 text-amber-300" /><span className="text-ink-300">The Moto app isn’t running, so Moto is using the cloud server for now. Open the app and this switches back on its own.</span></>}
+            {state === 'missing' && <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Couldn’t find the Moto app on this computer. Install it, open it, then try again. If your browser asks to access devices on your network, choose Allow.</span></>}
+          </p>
+        </>
+      )}
+    </Section>
   );
 }
 

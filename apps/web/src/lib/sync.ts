@@ -13,7 +13,7 @@ import { social, socialBase } from './social';
 type Persisted = { persist: { getOptions: () => { name?: string }; rehydrate: () => Promise<void> | void } ; subscribe: (fn: () => void) => () => void };
 const STORES = [useProfiles, useEpisodes, useAddons, useSocial, useSettings] as unknown as Persisted[];
 /** Settings that belong to this device, not the account. */
-const DEVICE_ONLY = ['serverUrl', 'socialUrl'];
+const DEVICE_ONLY = ['serverUrl', 'socialUrl', 'streamUrl'];
 
 const keyOf = (s: Persisted) => s.persist.getOptions().name!;
 

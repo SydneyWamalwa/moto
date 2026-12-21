@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
   ArrowLeft, Play, Pause, Volume1, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
-  PictureInPicture2, SkipForward, Loader2, Download, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
+  PictureInPicture2, SkipForward, ListVideo, Loader2, Download, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
 } from 'lucide-react';
 import { ShareSheet } from '../components/ShareSheet';
 import { renderNowWatching } from '../lib/storyCard';
@@ -12,12 +12,15 @@ import { usePlayback } from '../store/playback';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchStreams, type SourcedStream } from '../lib/addons';
-import { proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
+import { useSettings } from '../store/settings';
+import { checkLocalStreamer, proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
 import { browserCanPlay, canDecodeVideo, formatSpeed, formatTime, qualityOf, rankStreams, streamHints } from '../lib/streams';
 import { bandwidth, constrained, reportBandwidth } from '../lib/network';
 import { CHUNK, LoadAhead, loadAheadAvailable, type LoadAheadStatus } from '../lib/loadAhead';
 import { QualityBadge } from '../components/StreamList';
 import { MotoLoader } from '../components/Logo';
+import { EpisodesDrawer } from '../components/EpisodesDrawer';
+import type { Video } from '../lib/types';
 import { useShortcutsHelp } from '../components/ShortcutsHelp';
 import { report, type SocialItem } from '../lib/social';
 import {
@@ -42,6 +45,25 @@ type Source =
 /** ffmpeg remux URL; `transcode` converts the picture for codecs the browser can't decode. */
 const remuxSrc = (s: { base: string; transcode?: boolean; hevc?: boolean }, t: number) =>
   `${s.base}/remux?t=${Math.floor(t)}${s.transcode ? '&v=transcode' : s.hevc ? '&tag=hvc1' : ''}`;
+
+interface AudioTrack { index: number; lang: string; title: string; codec: string; channels: number; default: boolean }
+interface Probe { duration?: number; videoCodec?: string; pixFmt?: string; audio?: AudioTrack[] }
+
+/** The audio track in the person's language (dubbed / dual-audio releases often default to another one). */
+function preferredAudio(tracks: AudioTrack[] | undefined, pref: string | undefined): number | undefined {
+  if (!tracks || tracks.length < 2 || pref === 'original') return undefined;
+  const want = pref || 'en';
+  const def = tracks.find((t) => t.default) ?? tracks[0];
+  if (toIso1(def.lang) === want) return undefined; // the file already plays it
+  return tracks.find((t) => toIso1(t.lang) === want)?.index;
+}
+
+const audioLabel = (t: AudioTrack) => {
+  const lang = t.lang && t.lang !== 'und' ? languageName(t.lang) : `Track ${t.index + 1}`;
+  const ch = t.channels >= 6 ? ' · 5.1' : t.channels === 2 ? ' · Stereo' : '';
+  const title = t.title && !new RegExp(t.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(lang) ? ` · ${t.title}` : '';
+  return `${lang}${title}${ch}`;
+};
 
 interface TorrentStats { peers: number; downloadSpeed: number; progress: number; fileName?: string; webReady?: boolean; canRemux?: boolean; error?: string }
 
@@ -99,6 +121,15 @@ export default function Player() {
   const [levels, setLevels] = useState<Level[]>([]);
   const [level, setLevel] = useState(-1);
   const [stats, setStats] = useState<TorrentStats | null>(null);
+  // audio tracks of the file being played (from ffprobe) and the one chosen; switching languages goes through /remux?a=
+  const [probe, setProbe] = useState<Probe | null>(null);
+  const [audioIdx, setAudioIdx] = useState<number | undefined>(undefined);
+  const audioPick = useRef<number | undefined>(undefined);
+  const resumeOverride = useRef<number | null>(null);
+  const remuxUrl = (src: { base: string; transcode?: boolean; hevc?: boolean }, t: number) =>
+    remuxSrc(src, t) + (audioPick.current !== undefined ? `&a=${audioPick.current}` : '');
+  const [hlsAudio, setHlsAudio] = useState<{ name: string; lang?: string }[]>([]);
+  const [hlsAudioIdx, setHlsAudioIdx] = useState(-1);
   const [offset, setOffset] = useState(0); // remux mode: seconds skipped server-side
   const [speed, setSpeed] = useState(1);
   const [showStats, setShowStats] = useState(false);
@@ -130,12 +161,18 @@ export default function Player() {
     if (!stream) return;
     let alive = true;
     setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true);
+    setProbe(null); setAudioIdx(undefined); audioPick.current = undefined;
+    // stop what was playing (another episode or source) while the new one loads
+    const old = videoRef.current;
+    if (old?.getAttribute('src')) { old.pause(); old.removeAttribute('src'); old.load(); }
 
     (async () => {
       try {
         if (stream.ytId) return setSource({ kind: 'youtube', id: stream.ytId });
 
         let infoHash = stream.infoHash;
+        // Moto app on this computer (set up in Settings): use it if it's running, else the cloud server
+        if ((infoHash || stream.torrentUrl) && useSettings.getState().streamUrl) await checkLocalStreamer();
         if (!infoHash && stream.torrentUrl) {
           setStatus('Loading torrent…');
           infoHash = (await resolveTorrentUrl(stream.torrentUrl)).infoHash;
@@ -153,13 +190,21 @@ export default function Player() {
           if (st.canRemux && (!st.webReady || !browserCanPlay(stream))) {
             setStatus('Checking video format…');
             const base = torrentPath(infoHash, stream.fileIdx);
-            const probe: { duration?: number; videoCodec?: string; pixFmt?: string } = await fetch(`${base}/probe`).then((x) => x.json()).catch(() => ({}));
+            const probe: Probe = await fetch(`${base}/probe`).then((x) => x.json()).catch(() => ({}));
             if (!alive) return;
+            setProbe(probe);
+            // several languages: start on the person's preferred one
+            const pick = preferredAudio(probe.audio, profile?.prefs.audioLang);
+            if (pick !== undefined) { audioPick.current = pick; setAudioIdx(pick); }
             const decodable = probe.videoCodec ? canDecodeVideo(probe.videoCodec, probe.pixFmt) : browserCanPlay(stream);
-            if (st.webReady && decodable) setSource({ kind: 'native', url: torrentUrl(s) });
+            if (st.webReady && decodable && pick === undefined) setSource({ kind: 'native', url: torrentUrl(s) });
             else setSource({ kind: 'remux', base, duration: probe.duration ?? 0, transcode: !decodable, hevc: probe.videoCodec === 'hevc' });
           } else {
             setSource({ kind: 'native', url: torrentUrl(s) });
+            // learn its audio tracks in the background, for the Audio menu (switching converts on the fly)
+            if (st.canRemux) {
+              void fetch(`${torrentPath(infoHash, stream.fileIdx)}/probe`).then((x) => x.json()).then((pr: Probe) => { if (alive && !('error' in pr)) setProbe(pr); }).catch(() => {});
+            }
           }
           return;
         }
@@ -188,8 +233,10 @@ export default function Player() {
     hlsRef.current?.destroy();
     hlsRef.current = null;
     setLevels([]);
+    setHlsAudio([]);
 
-    const resumeAt = isLive ? 0 : session?.startAt ?? 0;
+    const resumeAt = isLive ? 0 : resumeOverride.current ?? session?.startAt ?? 0;
+    resumeOverride.current = null;
 
     if (source.kind === 'hls') {
       const attach = (url: string, isFallback: boolean) => {
@@ -199,6 +246,7 @@ export default function Player() {
           hlsRef.current = hls;
           hls.loadSource(url);
           hls.attachMedia(v);
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_e, d) => { setHlsAudio(d.audioTracks.map((a) => ({ name: a.name, lang: a.lang }))); setHlsAudioIdx(hls.audioTrack); });
           hls.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
             setLevels(d.levels);
             // Data saver: at most 720p; a 2G/3G or Save-Data connection: at most 480p
@@ -227,7 +275,7 @@ export default function Player() {
     } else if (source.kind === 'remux') {
       const start = Math.floor(resumeAt);
       setOffset(start);
-      v.src = remuxSrc(source, start);
+      v.src = remuxUrl(source, start);
       void v.play().catch(() => {});
     } else {
       v.src = source.url;
@@ -605,14 +653,26 @@ export default function Player() {
 
   nextVideoRef.current = nextVideo;
 
+  /** Play another episode of this show: best stream, from the same addon when it has one. */
+  const playVideo = useCallback(async (video: Video) => {
+    if (!session || !profile) return;
+    setStatus(`Loading S${video.season}E${video.episode}…`);
+    setWaiting(true);
+    const found = rankStreams(await fetchStreams(addons, session.meta.type, video.id), profile.prefs.quality, { bandwidth: bandwidth() });
+    const sameAddon = found.find((s) => s.addonId === session.stream.addonId) ?? found[0];
+    if (sameAddon) startPlayback({ ...session, video, stream: sameAddon, alternatives: found, startAt: 0 });
+    else { setToast('No streams found for that episode yet'); window.setTimeout(() => setToast(null), 4000); setWaiting(false); }
+  }, [session, profile, addons, startPlayback]);
+
   const playNext = useCallback(async (manual = false) => {
     if (!session || !nextVideo || !profile || (!manual && !profile.prefs.autoplayNext)) return;
-    setStatus(`Loading S${nextVideo.season}E${nextVideo.episode}…`);
-    setWaiting(true);
-    const found = rankStreams(await fetchStreams(addons, session.meta.type, nextVideo.id), profile.prefs.quality, { bandwidth: bandwidth() });
-    const sameAddon = found.find((s) => s.addonId === session.stream.addonId) ?? found[0];
-    if (sameAddon) startPlayback({ ...session, video: nextVideo, stream: sameAddon, alternatives: found, startAt: 0 });
-  }, [session, nextVideo, profile, addons, startPlayback]);
+    await playVideo(nextVideo);
+  }, [session, nextVideo, profile, playVideo]);
+
+  // ---------- episodes drawer ----------
+  const [episodesOpen, setEpisodesOpen] = useState(false);
+  const hasEpisodes = (session?.meta.videos?.length ?? 0) > 1 && !isLive;
+  const watchedEpisodes = useMemo(() => new Set(Object.values(profile?.watchLog ?? {}).filter((e) => e.id === session?.meta.id).flatMap((e) => e.videos ?? [])), [profile?.watchLog, session?.meta.id]);
 
   // ---------- controls ----------
   const toggle = () => { const v = videoRef.current; if (!v) return; v.paused ? void v.play() : v.pause(); };
@@ -626,7 +686,7 @@ export default function Player() {
       if (t >= offset && t <= buffered) { v.currentTime = t - offset; return; }
       setOffset(Math.floor(t));
       setTime(t);
-      v.src = remuxSrc(source, t);
+      v.src = remuxUrl(source, t);
       void v.play().catch(() => {});
       return;
     }
@@ -642,6 +702,25 @@ export default function Player() {
     }
   };
   const pip = () => { const v = videoRef.current; if (!v) return; document.pictureInPictureElement ? void document.exitPictureInPicture() : void v.requestPictureInPicture?.().catch(() => {}); };
+  /** Switch the spoken language: restart the conversion at the same moment with that audio track. */
+  const chooseAudio = (index: number) => {
+    setMenu(false);
+    const v = videoRef.current;
+    if (!v || !stream?.infoHash || index === audioIdx) return;
+    audioPick.current = index;
+    setAudioIdx(index);
+    const t = time;
+    if (source?.kind === 'remux') {
+      setOffset(Math.floor(t));
+      v.src = remuxUrl(source, t);
+      void v.play().catch(() => {});
+    } else {
+      const decodable = probe?.videoCodec ? canDecodeVideo(probe.videoCodec, probe.pixFmt) : true;
+      resumeOverride.current = t;
+      setSource({ kind: 'remux', base: torrentPath(stream.infoHash, stream.fileIdx), duration: probe?.duration || duration || 0, transcode: !decodable, hevc: probe?.videoCodec === 'hevc' });
+    }
+  };
+  const chooseHlsAudio = (i: number) => { setMenu(false); if (hlsRef.current) { hlsRef.current.audioTrack = i; setHlsAudioIdx(i); } };
   const setHlsLevel = (l: number) => { if (hlsRef.current) { hlsRef.current.currentLevel = l; setLevel(l); } setMenu(false); };
   const switchStream = (s: SourcedStream) => { setMenu(false); if (session) startPlayback({ ...session, stream: s, startAt: isLive ? 0 : time }); };
 
@@ -677,11 +756,12 @@ export default function Player() {
       else if (raw === ']') nudgeDelay(0.1);
       else if (raw === '[') nudgeDelay(-0.1);
       else if (k === 'n') { if (nextVideo) void playNext(true); else handled = false; }
+      else if (k === 'e') { if (hasEpisodes) setEpisodesOpen((o) => !o); else handled = false; }
       else if (k === 'p') pip();
       else if (k === 's') { v.pause(); setSharing(true); }
       else if (k === 'i') setShowStats((x) => !x);
       else if (raw === '?') openHelp(true);
-      else if (k === 'escape') { if (menu) setMenu(false); else if (!document.fullscreenElement) nav(-1); }
+      else if (k === 'escape') { if (episodesOpen) setEpisodesOpen(false); else if (menu) setMenu(false); else if (!document.fullscreenElement) nav(-1); }
       else handled = false;
       if (handled) e.preventDefault();
       poke();
@@ -833,6 +913,7 @@ export default function Player() {
 
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
               {nextVideo && <button onClick={() => void playNext(true)} className="btn-ghost hidden sm:inline-flex"><SkipForward className="h-4 w-4" />Next episode</button>}
+              {hasEpisodes && <button onClick={() => { setMenu(false); setEpisodesOpen((o) => !o); }} className={`btn-icon bg-transparent ${episodesOpen ? 'text-moto-400' : ''}`} aria-label="Episodes (e)" title="Episodes (e)"><ListVideo className="h-5 w-5" /></button>}
               <div className="relative">
                 <button onClick={() => setMenu((m) => (m === 'subs' ? false : 'subs'))} className={`btn-icon bg-transparent ${subId !== 'off' ? 'text-moto-400' : ''}`} aria-label="Subtitles (c)" title="Subtitles (c)">
                   {subLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Subtitles className="h-5 w-5" />}
@@ -880,6 +961,19 @@ export default function Player() {
                         </button>
                       ))}
                     </>)}
+                    {(probe?.audio?.length ?? 0) > 1 && (<>
+                      <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Audio</p>
+                      {probe!.audio!.map((a) => {
+                        const on = audioIdx === undefined ? (a.default || (!probe!.audio!.some((x) => x.default) && a.index === 0)) : audioIdx === a.index;
+                        return <button key={a.index} onClick={() => chooseAudio(a.index)} className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10 ${on ? 'text-moto-400' : ''}`}>{audioLabel(a)}</button>;
+                      })}
+                    </>)}
+                    {hlsAudio.length > 1 && (<>
+                      <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Audio</p>
+                      {hlsAudio.map((a, i) => (
+                        <button key={i} onClick={() => chooseHlsAudio(i)} className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10 ${hlsAudioIdx === i ? 'text-moto-400' : ''}`}>{a.lang ? languageName(a.lang) : a.name}{a.lang && a.name && !a.name.toLowerCase().includes(languageName(a.lang).toLowerCase()) ? ` · ${a.name}` : ''}</button>
+                      ))}
+                    </>)}
                     {!isLive && (<>
                       <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Speed <span className="normal-case tracking-normal">(&lt; and &gt;)</span></p>
                       <div className="flex flex-wrap gap-1 px-3 pb-1">
@@ -904,6 +998,10 @@ export default function Player() {
             </div>
           </div>
         </div>
+      )}
+      {hasEpisodes && session && (
+        <EpisodesDrawer open={episodesOpen} meta={session.meta} currentId={session.video?.id} watched={watchedEpisodes}
+          onPick={(v) => void playVideo(v)} onClose={() => setEpisodesOpen(false)} onOpen={() => { setMenu(false); setEpisodesOpen(true); }} handle={uiVisible} />
       )}
       {sharing && (
         <ShareSheet title="Share what you’re watching" filename="moto-now-watching.png"
