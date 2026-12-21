@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react';
 import { Layout } from './components/Layout';
 import { useProfiles } from './store/profiles';
 import Home from './pages/Home';
+import { ShortcutsHelp } from './components/ShortcutsHelp';
 
 const Discover = lazy(() => import('./pages/Discover'));
 const Detail = lazy(() => import('./pages/Detail'));
@@ -17,6 +18,8 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Profiles = lazy(() => import('./pages/Profiles'));
 const People = lazy(() => import('./pages/People'));
 const Person = lazy(() => import('./pages/Person'));
+const Friends = lazy(() => import('./pages/Friends'));
+const UserProfile = lazy(() => import('./pages/UserProfile'));
 const More = lazy(() => import('./pages/More'));
 const ReplayStory = lazy(() => import('./pages/Replay'));
 const ReplayIndex = lazy(() => import('./pages/Replay').then((m) => ({ default: m.ReplayIndex })));
@@ -50,11 +53,14 @@ export default function App() {
             <Route path="people" element={<People />} />
             <Route path="person/:id" element={<Person />} />
             <Route path="replay" element={<ReplayIndex />} />
+            <Route path="friends" element={<Friends />} />
+            <Route path="u/:username" element={<UserProfile />} />
             <Route path="more" element={<More />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      <ShortcutsHelp />
     </HashRouter>
   );
 }

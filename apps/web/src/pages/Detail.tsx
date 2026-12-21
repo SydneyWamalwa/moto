@@ -16,6 +16,8 @@ import { ShareSheet } from '../components/ShareSheet';
 import { renderNowWatching } from '../lib/storyCard';
 import { publicLink } from '../lib/share';
 import { ScrollRow } from '../components/Row';
+import { RatingsRow, AwardsCard, Synopsis, useRatings } from '../components/TitleFacts';
+import { useShortcuts } from '../hooks/useShortcuts';
 
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
@@ -32,6 +34,8 @@ export default function Detail() {
   const metaState = useAsync(async () => (addons.length ? fetchMeta(addons, type, id, params.get('addon') ?? undefined) : null), [addons, type, id]);
   const meta = metaState.data?.meta;
   const addonId = metaState.data?.addon.manifest.id;
+  const ratingsState = useRatings(meta && /^tt\d+/.test(meta.id) && meta.type !== 'tv' && meta.type !== 'channel' ? meta.id : undefined);
+  const ratings = ratingsState.data;
 
   const inWatchlist = useInList('watchlist', meta?.id ?? id);
   const inFavorites = useInList('favorites', meta?.id ?? id);
@@ -96,6 +100,24 @@ export default function Detail() {
   const [showStreams, setShowStreams] = useState(false);
   const [sharing, setSharing] = useState(false);
 
+  const goEpisode = (dir: 1 | -1) => {
+    if (!meta?.videos?.length || !video) return;
+    const list = meta.videos;
+    const i = list.findIndex((v) => v.id === video.id);
+    const next = list[i + dir];
+    if (next) { setVideo(next); setSeason(next.season ?? 0); }
+  };
+  const lib = meta ? { id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background, releaseInfo: meta.releaseInfo, posterShape: meta.posterShape, addonId } : null;
+  useShortcuts({
+    Enter: () => best && play(best),
+    w: () => lib && toggle(type === 'tv' || type === 'channel' ? 'channels' : 'watchlist', lib),
+    f: () => lib && toggle('favorites', lib),
+    t: () => meta?.trailers?.[0] && setTrailer(meta.trailers[0].source),
+    s: () => setSharing(true),
+    n: () => goEpisode(1),
+    p: () => goEpisode(-1),
+  }, !!meta && !trailer && !sharing);
+
   if (metaState.loading || addonsLoading) return <DetailSkeleton />;
   if (!meta) return <EmptyState icon={Tv} title="Title not found">None of your addons could load this title.</EmptyState>;
 
@@ -121,10 +143,9 @@ export default function Detail() {
               <div className="min-w-0 self-end">
                 {meta.logo && !isLive ? <img src={meta.logo} alt={meta.name} className="mb-4 max-h-28 max-w-[80%] object-contain object-left drop-shadow-lg" />
                   : <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">{meta.name}</h1>}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-300">
-                  {meta.releaseInfo && <span>{meta.releaseInfo}</span>}
-                  {meta.runtime && <span>{meta.runtime}</span>}
-                  {meta.imdbRating && <span className="font-semibold text-yellow-400">★ {meta.imdbRating}</span>}
+                {!isLive && <div className="mt-1"><RatingsRow meta={meta} ratings={ratings} addonId={addonId} /></div>}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-300">
+                  {isLive && meta.releaseInfo && <span>{meta.releaseInfo}</span>}
                   {meta.genres?.slice(0, 4).map((g) => <span key={g} className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs capitalize">{g}</span>)}
                 </div>
                 {meta.nextAirDate && (
@@ -150,7 +171,9 @@ export default function Detail() {
               <button onClick={() => setSharing(true)} className="btn-icon h-12 w-12" aria-label="Share"><Share2 className="h-5 w-5" /></button>
             </div>
 
-            {meta.description && <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-ink-300">{meta.description}</p>}
+            {isLive ? (meta.description && <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-ink-300">{meta.description}</p>) : <Synopsis meta={meta} ratings={ratings} />}
+
+            <AwardsCard ratings={ratings} />
 
             {meta.providers && meta.providers.length > 0 && (
               <div className="mt-6">

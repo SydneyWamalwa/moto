@@ -1,14 +1,17 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Sparkles, Menu } from 'lucide-react';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Sparkles, Menu, HeartHandshake, Keyboard } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
 import { Avatar } from './Avatar';
+import { useShortcuts } from '../hooks/useShortcuts';
+import { useShortcutsHelp } from './ShortcutsHelp';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/discover', label: 'Discover', icon: Compass },
   { to: '/live', label: 'Live TV', icon: Tv },
+  { to: '/friends', label: 'Friends', icon: HeartHandshake },
   { to: '/people', label: 'People', icon: Users },
   { to: '/library', label: 'Library', icon: Library },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
@@ -17,7 +20,7 @@ const NAV = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 const MOBILE_NAV = [
-  ...NAV.filter((n) => ['/', '/discover', '/live', '/library'].includes(n.to)),
+  ...NAV.filter((n) => ['/', '/discover', '/live', '/friends'].includes(n.to)),
   { to: '/more', label: 'More', icon: Menu, end: false },
 ];
 
@@ -34,6 +37,15 @@ export function Layout() {
     return () => window.removeEventListener('scroll', on);
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
+
+  const openHelp = useShortcutsHelp((s) => s.set);
+  const go = (to: string) => () => nav(to);
+  useShortcuts({
+    '/': () => document.getElementById('moto-search')?.focus(),
+    '?': () => openHelp(true),
+    'g h': go('/'), 'g d': go('/discover'), 'g l': go('/live'), 'g f': go('/friends'), 'g p': go('/people'),
+    'g b': go('/library'), 'g c': go('/calendar'), 'g r': go('/replay'), 'g s': go('/settings'),
+  });
 
   const submit = (e: FormEvent) => { e.preventDefault(); if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`); };
 
@@ -54,6 +66,9 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <button onClick={() => openHelp(true)} title="Keyboard shortcuts (?)" className="mb-2 flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-ink-400 hover:bg-white/5 hover:text-white">
+          <Keyboard className="h-5 w-5 shrink-0" /><span className="hidden xl:inline">Shortcuts</span><kbd className="ml-auto hidden rounded bg-white/10 px-1.5 text-xs xl:inline">?</kbd>
+        </button>
         {profile && (
           <button onClick={() => nav('/profiles')} className="flex items-center gap-3 rounded-xl p-2 text-left hover:bg-white/5">
             <Avatar profile={profile} size={36} />
@@ -71,7 +86,8 @@ export function Layout() {
           <NavLink to="/" className="lg:hidden"><Logo /></NavLink>
           <form onSubmit={submit} className="relative ml-auto w-full max-w-md lg:ml-0">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search movies, shows, channels…" aria-label="Search"
+            <input value={q} onChange={(e) => setQ(e.target.value)} id="moto-search" placeholder="Search movies, shows, channels…  ( / )" aria-label="Search"
+              onKeyDown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).blur(); }}
               className="input rounded-full bg-white/5 pl-10 backdrop-blur" />
           </form>
           <NavLink to="/addons" className="btn-icon hidden sm:inline-flex lg:hidden" title="Addons"><Puzzle className="h-5 w-5" /></NavLink>

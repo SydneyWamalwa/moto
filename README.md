@@ -26,11 +26,15 @@ Moto is an open, addon-powered streaming app. It aggregates catalogs from every 
 | 🎭 **People** | Browse and search actors, actresses and directors. Each person has a page with photo, bio and full filmography (filter movies or shows, sort by popularity, year or rating), a one-tap **Play**, and a **Surprise me** button. Cast photos on every title link to the actor's page. |
 | 📤 **Share to stories** | Share what you're watching to **WhatsApp Status, Instagram Stories, X** and more. Moto makes a story-sized image (1080×1920) with the poster, title, episode and your progress. On phones it opens the system share sheet with the image attached. On desktop you get WhatsApp and X links and can download the image. |
 | ✨ **Replay** | A Spotify Wrapped-style recap **every month** plus a big one **at the end of the year**. It shows hours watched, your #1 title, top shows, top movies, top stars, top genres and your "vibe", your biggest binge day, prime time and live TV. You tap through it like a story and can share it as an image. Replay is worked out on your device from real playback time, not time spent paused or buffering. |
+| 🤝 **Friends** | Follow people and see what they're **watching right now**: the exact title, episode and how far in. You also see what they've watched lately. **Rankings** show the most-watched titles among your friends and across everyone on Moto, by day, week, month or year. There are profile pages with followers and following, and a home row showing friends watching now. Privacy controls: everyone, followers only or private, and you can hide "watching now". |
+| ⭐ **Ratings & awards** | Title pages show the release year, age rating, runtime, **IMDb** rating (with vote count), **Rotten Tomatoes** Tomatometer (fresh or rotten), Metacritic, the cast, a short **"In short"** summary with the full description one tap away, and an **awards** card (Oscars and Emmys won or nominated, total wins and nominations). |
+| 💬 **Subtitles in many languages** | Subtitles come from addons (OpenSubtitles is installed by default), from `.srt` and `.vtt` files inside the torrent, from HLS streams, or from a file on your device. You can set a preferred language (Swahili, Amharic, Hausa, Yoruba, Zulu, French, Arabic, Portuguese and more), turn them on automatically, resize and restyle them, and re-sync them with `[` and `]`. |
+| ⌨️ **Keyboard shortcuts** | Shortcuts work everywhere on desktop: `/` to search, `g` then a letter to jump between pages, `Enter`/`w`/`f`/`t` on title pages, and full player control (`Space`, `j`/`l`, `0`–`9`, `<`/`>` for speed, `c` for subtitles, `n` for the next episode, `i` for stream stats). Press `?` to see them all. |
 | 👤 **Profiles** | Up to 8 profiles with avatars, colours and a **Kids mode**. Each profile keeps its own watchlist, favourites, history and preferences. |
 | 🔖 **Watchlist & favourites** | You can also **continue watching** across movies and episodes. |
 | 📅 **Calendar** | A month view plus "Coming up" and "Recently released" lists for everything on your watchlist: new episodes and movie releases. |
 | 🎚️ **Quality choice** | Pick from 4K, 1080p, 720p or 480p. Streams are grouped and filterable by quality, Moto picks the closest match to your preference, and HLS lets you switch quality in the player. There's also a data-saver mode. |
-| 📱 **Responsive** | Sidebar on desktop, bottom tabs on phones, and keyboard shortcuts in the player. It installs as a PWA, and native shells exist for mobile and desktop. |
+| 📱 **Responsive** | Sidebar on desktop, bottom tabs on phones. It installs as a PWA, and native shells exist for mobile and desktop. |
 
 ## Quick start
 
@@ -51,6 +55,9 @@ npm run dev                    # server on :11470, web UI on :5173
 
 > **TMDB key**: get one free at <https://www.themoviedb.org/settings/api> and set `TMDB_API_KEY` in `.env`.
 > Without it Moto still works through Cinemeta (installed by default), but the platform and Africa catalogs and the "where to watch" info are turned off.
+
+> **OMDb key (optional)**: for IMDb, Rotten Tomatoes and Metacritic scores and awards, get a free key at <https://www.omdbapi.com/apikey.aspx> and set `OMDB_API_KEY`.
+> **Friends**: Moto Social is built into the server and stores accounts in SQLite (`SOCIAL_DB`, Node 22.5+). For friends on different devices to find each other, everyone points at the same hosted server (Settings → Friends server). Set `SOCIAL=off` to disable it.
 
 Optional: install **ffmpeg** so MKV, AVI and HEVC torrents play in the browser.
 

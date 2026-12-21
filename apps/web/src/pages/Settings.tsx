@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play } from 'lucide-react';
+import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard } from 'lucide-react';
+import { SUBTITLE_LANGUAGES, languageName } from '../lib/subtitles';
+import { useShortcutsHelp } from '../components/ShortcutsHelp';
 import { useSettings } from '../store/settings';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
@@ -16,8 +18,10 @@ const REGIONS = ['KE', 'NG', 'ZA', 'GH', 'EG', 'TZ', 'UG', 'MA', 'RW', 'US', 'GB
 export default function Settings() {
   const profile = useActiveProfile();
   const setPrefs = useProfiles((s) => s.setPrefs);
-  const { serverUrl: saved, setServerUrl } = useSettings();
+  const { serverUrl: saved, setServerUrl, socialUrl, setSocialUrl } = useSettings();
   const [draft, setDraft] = useState(saved);
+  const [socialDraft, setSocialDraft] = useState(socialUrl);
+  const openHelp = useShortcutsHelp((s) => s.set);
   const health = useAsync(() => checkServer(), [saved]);
 
   if (!profile) return null;
@@ -42,6 +46,44 @@ export default function Settings() {
         <Toggle label="Data saver" hint="Prefer 720p and below on mobile data." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
       </Section>
 
+      <Section title="Subtitles" desc="Moto finds subtitles from your addons (OpenSubtitles is on by default) and from inside torrents. You can also load your own .srt file while watching.">
+        <Field label="Subtitle language" hint="Shown first in the player and used when subtitles turn on automatically.">
+          <select value={p.subtitles} onChange={(e) => setPrefs({ subtitles: e.target.value })} className="input w-auto">
+            {SUBTITLE_LANGUAGES.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+          </select>
+        </Field>
+        <Toggle label="Turn subtitles on automatically" hint="When a track in your language is available." value={!!p.subtitlesOn} onChange={(v) => setPrefs({ subtitlesOn: v })} />
+        <Field label="Size">
+          <div className="inline-flex flex-wrap gap-2">
+            {([['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large'], ['xl', 'Extra large']] as const).map(([k, l]) => <button key={k} onClick={() => setPrefs({ subtitleSize: k })} className={`chip ${(p.subtitleSize ?? 'md') === k ? 'chip-active' : ''}`}>{l}</button>)}
+          </div>
+        </Field>
+        <Field label="Style">
+          <div className="flex flex-wrap gap-2">
+            {([['shadow', 'Outline', 'text-white [text-shadow:0_0_4px_#000,0_2px_3px_#000]'], ['box', 'Boxed', 'bg-black/80 px-1.5 text-white'], ['yellow', 'Yellow', 'text-yellow-300 [text-shadow:0_0_4px_#000,0_2px_3px_#000]']] as const).map(([k, l, cls]) => (
+              <button key={k} onClick={() => setPrefs({ subtitleStyle: k })} className={`grid h-16 w-28 place-items-center rounded-xl bg-gradient-to-br from-sky-800 to-emerald-700 bg-cover ring-2 ${(p.subtitleStyle ?? 'shadow') === k ? 'ring-moto-500' : 'ring-transparent'}`}>
+                <span className={`text-sm font-semibold ${cls}`}>{l}</span>
+              </button>
+            ))}
+          </div>
+        </Field>
+      </Section>
+
+      <Section title="Friends server" desc="Moto Social (following, friends’ activity, rankings) runs on your Moto server by default. To see friends who use a different server, everyone needs to point at the same one.">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); setSocialUrl(socialDraft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
+          <div className="relative flex-1">
+            <Users className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
+            <input value={socialDraft} onChange={(e) => setSocialDraft(e.target.value)} placeholder={`Default: your streaming server (${serverUrl()})`} className="input pl-10" />
+          </div>
+          <button className="btn-primary">Save</button>
+        </form>
+        <p className="text-xs text-ink-400">Use a hosted Moto server (e.g. <code>https://moto.example.com</code>) so friends on any device can find each other.</p>
+      </Section>
+
+      <Section title="Keyboard shortcuts" desc="On desktop, almost everything has a shortcut. Press ? anywhere to see them.">
+        <button onClick={() => openHelp(true)} className="btn-ghost"><Keyboard className="h-4 w-4" />Show keyboard shortcuts</button>
+      </Section>
+
       <Section title="Streaming server" desc="The Moto server handles torrents, live TV proxying and the official addons. The desktop app runs one for you.">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setServerUrl(draft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
@@ -52,7 +94,7 @@ export default function Settings() {
         </form>
         <p className="mt-3 flex items-center gap-2 text-sm">
           {health.loading ? <><Loader2 className="h-4 w-4 animate-spin" />Checking…</>
-            : health.data ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Connected to {serverUrl()} · v{health.data.version}{!health.data.tmdb && <span className="text-amber-300"> · TMDB key not set</span>}</>
+            : health.data ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Connected to {serverUrl()} · v{health.data.version}{!health.data.tmdb && <span className="text-amber-300"> · TMDB key not set</span>}{health.data.omdb === false && <span className="text-ink-400"> · IMDb/Rotten Tomatoes ratings off (no OMDb key)</span>}</>
             : <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Can’t reach {serverUrl()}. Start it with <code>npm start</code> or open the desktop app.</span></>}
         </p>
         <p className="mt-2 text-xs text-ink-400">On a phone, enter your computer’s address, e.g. <code>http://192.168.1.20:11470</code>.</p>

@@ -39,4 +39,23 @@
 
 ## Data
 
-Profiles, watchlists, favourites, history and settings are stored on the device (localStorage via zustand). Nothing leaves your device except requests to the addons you installed.
+Profiles, watchlists, favourites, history and settings are stored on the device (localStorage via zustand). Nothing leaves your device except requests to the addons you installed, and, only if a profile signs in to Moto Social, what that profile watches.
+
+## Moto Social (`apps/server/src/social`)
+
+* SQLite through Node's built-in `node:sqlite` (Node 22.5+); the file is set by `SOCIAL_DB`. If SQLite isn't available, the module switches itself off and the API returns 501.
+* Accounts use scrypt-hashed passwords. Sessions are random tokens, and only their SHA-256 hash is stored. Login and signup are rate-limited.
+* `now_playing` is a heartbeat: the player posts every 30 s while playing and clears it when you leave. An entry counts as "live" for 90 s, so a closed tab drops off quickly.
+* `activity` holds per-user, per-title, per-day seconds (flushed every 15 s with the Replay watch log, and capped per request).
+* Rankings: **friends** = you plus the people you follow; **global** = everyone whose visibility is "everyone". They're ranked by distinct viewers, then minutes watched.
+* Privacy (`everyone` / `followers` / `private` and "share watching now") is enforced on the server for every read.
+
+## Ratings & awards (`apps/server/src/ratings`)
+
+`GET /api/ratings/:imdbId` calls OMDb (`OMDB_API_KEY`) and caches the result for 24 h. It returns IMDb, Rotten Tomatoes and Metacritic scores, a short plot, and parsed awards (Oscars and Emmys won or nominated, total wins and nominations).
+
+## Subtitles (`apps/server/src/subtitles`, `apps/web/src/lib/subtitles.ts`)
+
+* Sources: the addon `subtitles` resource (e.g. OpenSubtitles), `.srt`/`.vtt` files inside the torrent, HLS subtitle tracks, and local files.
+* The server converts SRT to WebVTT and fixes encodings (UTF-8, falling back to Windows-1252), which also avoids CORS problems.
+* The player draws subtitles in its own overlay (not `<track>`). That keeps them in sync with remuxed streams that start at an offset, and allows sizing, styles and a ±0.1 s delay adjustment. Cue markup is sanitised, keeping only `<i>`, `<b>` and `<u>`.

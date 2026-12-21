@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Puzzle } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
@@ -14,6 +14,8 @@ import { peopleAddons, browseCatalog } from '../lib/people';
 import { PersonCard } from './People';
 import { ScrollRow } from '../components/Row';
 import type { CatalogDef } from '../lib/types';
+import { api, useAccount, type Feed, type Ranked } from '../lib/social';
+import { WatchingNowCard, LiveDot } from '../components/Social';
 
 const KIDS_GENRES = ['Family', 'Animation', 'kids'];
 
@@ -81,6 +83,8 @@ export default function Home() {
 
       <ReplayBanner />
 
+      {!kids && <FriendsRows />}
+
       {continueWatching.length > 0 && (
         <MetaRow title="Continue watching" metas={continueWatching.map((p) => ({ ...p, releaseInfo: p.episodeLabel ?? p.releaseInfo }))} />
       )}
@@ -125,4 +129,34 @@ function PopularPeople() {
       {data.map((p) => <div key={p.id} className="w-28 shrink-0 sm:w-32"><PersonCard p={p} /></div>)}
     </ScrollRow>
   );
+}
+
+/** "Friends watching now" + "Trending on Moto" — only when this profile is signed in to Moto Social. */
+function FriendsRows() {
+  const account = useAccount();
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [top, setTop] = useState<Ranked[]>([]);
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    const load = () => {
+      api.feed().then((f) => alive && setFeed(f)).catch(() => {});
+      api.trending('global', 'week').then((r) => alive && setTop(r)).catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, [account]);
+  if (!account) return null;
+  return (<>
+    {feed && feed.watchingNow.length > 0 && (
+      <ScrollRow title={<span className="inline-flex items-center gap-2"><LiveDot />Friends watching now</span>} href="/friends">
+        {feed.watchingNow.map((w) => <WatchingNowCard key={w.user.username} user={w.user} item={w.item} />)}
+      </ScrollRow>
+    )}
+    {top.length > 0 && (
+      <MetaRow title="🔥 Most watched on Moto this week" href="/friends?tab=rankings"
+        metas={top.slice(0, 20).map((r) => ({ id: r.id, type: r.type, name: r.name, poster: r.poster ?? undefined, releaseInfo: `#${r.rank} · ${r.viewers} watching` }))} />
+    )}
+  </>);
 }

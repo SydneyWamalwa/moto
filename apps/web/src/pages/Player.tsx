@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
   ArrowLeft, Play, Pause, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
-  PictureInPicture2, SkipForward, Loader2, Users, Gauge, AlertTriangle, Share2,
+  PictureInPicture2, SkipForward, Loader2, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
 } from 'lucide-react';
 import { ShareSheet } from '../components/ShareSheet';
 import { renderNowWatching } from '../lib/storyCard';
@@ -15,6 +15,20 @@ import { fetchStreams, type SourcedStream } from '../lib/addons';
 import { proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
 import { formatSpeed, formatTime, qualityOf, rankStreams } from '../lib/streams';
 import { QualityBadge } from '../components/StreamList';
+import { useShortcutsHelp } from '../components/ShortcutsHelp';
+import { report, type SocialItem } from '../lib/social';
+import {
+  activeCues, fetchAddonSubtitles, fetchTorrentSubtitles, languageName, loadCues, parseSubtitles, sortTracks, toIso1,
+  type Cue, type SubTrack,
+} from '../lib/subtitles';
+
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SUB_SIZE = { sm: 'text-base sm:text-xl', md: 'text-lg sm:text-2xl lg:text-3xl', lg: 'text-xl sm:text-3xl lg:text-4xl', xl: 'text-2xl sm:text-4xl lg:text-5xl' } as const;
+const SUB_STYLE = {
+  shadow: 'text-white [text-shadow:0_0_4px_#000,0_2px_3px_#000,0_0_1px_#000]',
+  box: 'bg-black/75 text-white px-2 py-0.5 rounded box-decoration-clone',
+  yellow: 'text-yellow-300 [text-shadow:0_0_4px_#000,0_2px_3px_#000,0_0_1px_#000]',
+} as const;
 
 type Source =
   | { kind: 'native'; url: string }
@@ -66,11 +80,26 @@ export default function Player() {
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [uiVisible, setUiVisible] = useState(true);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<false | 'main' | 'subs'>(false);
   const [levels, setLevels] = useState<Level[]>([]);
   const [level, setLevel] = useState(-1);
   const [stats, setStats] = useState<TorrentStats | null>(null);
   const [offset, setOffset] = useState(0); // remux mode: seconds skipped server-side
+  const [speed, setSpeed] = useState(1);
+  const [showStats, setShowStats] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const openHelp = useShortcutsHelp((s) => s.set);
+  const helpOpen = useShortcutsHelp((s) => s.open);
+  // subtitles
+  const [subTracks, setSubTracks] = useState<SubTrack[]>([]);
+  const [subId, setSubId] = useState<string>('off');
+  const [cues, setCues] = useState<Cue[]>([]);
+  const [subDelay, setSubDelay] = useState(0);
+  const [subText, setSubText] = useState<string[]>([]);
+  const [subLoading, setSubLoading] = useState(false);
+  const lastSubId = useRef<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const setPrefs = useProfiles((s) => s.setPrefs);
 
   const stream = session?.stream;
   const isLive = session?.meta.type === 'tv' || qualityOf(stream ?? ({} as SourcedStream)) === 'Live';
@@ -263,6 +292,7 @@ export default function Player() {
       cast: meta.castFull?.slice(0, 6).map(({ id, name, photo }) => ({ id, name, photo })) ?? meta.cast?.slice(0, 6).map((name) => ({ name })),
       videoId: video?.id,
     }, secs);
+    report.activity(socialItem(), secs);
   }, [session, addWatchTime]);
   const flushRef = useRef(flushWatch);
   flushRef.current = flushWatch;
@@ -275,6 +305,143 @@ export default function Player() {
   // Flush when switching to another episode/stream, so time is credited to the right title.
   useEffect(() => () => flushRef.current(), [session]);
 
+  // ---------- Moto Social: tell friends what you're watching ----------
+  const timeRef = useRef({ time: 0, duration: 0 });
+  timeRef.current = { time, duration };
+  const socialItem = useCallback((): SocialItem => {
+    const m = session!.meta, v = session!.video;
+    return {
+      id: m.id, type: m.type, name: m.name, poster: m.poster ?? null, background: m.background ?? null,
+      episodeLabel: v ? `S${v.season} E${v.episode}${v.title ? ` · ${v.title}` : ''}` : null,
+      position: Math.round(timeRef.current.time), duration: Math.round(timeRef.current.duration || 0),
+    };
+  }, [session]);
+  useEffect(() => {
+    if (!session || !playing) return;
+    report.now(socialItem());
+    const t = setInterval(() => { if (!videoRef.current?.paused) report.now(socialItem()); }, 30000);
+    return () => clearInterval(t);
+  }, [session, playing, socialItem]);
+  useEffect(() => {
+    const bye = () => report.stop();
+    window.addEventListener('pagehide', bye);
+    return () => { window.removeEventListener('pagehide', bye); report.stop(); };
+  }, []);
+
+  // ---------- subtitles ----------
+  const flash = (msg: string) => { setToast(msg); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setToast(null), 1400); };
+  const toastTimer = useRef<number>();
+  const preferredLang = profile?.prefs.subtitles ?? 'en';
+  useEffect(() => {
+    if (!session) return;
+    let alive = true;
+    setSubTracks([]); setSubId('off'); setCues([]); setSubDelay(0);
+    const subId0 = session.video?.id ?? session.meta.id;
+    const add = (found: SubTrack[]) => alive && found.length && setSubTracks((cur) => {
+      const seen = new Set(cur.map((t) => t.id));
+      return sortTracks([...cur, ...found.filter((t) => !seen.has(t.id))], preferredLang);
+    });
+    void fetchAddonSubtitles(addons, session.meta.type, subId0).then(add);
+    if (stream?.infoHash) void fetchTorrentSubtitles(stream.infoHash).then(add);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.meta.id, session?.video?.id, stream?.infoHash, addons.length]);
+
+  // HLS (live TV / adaptive streams) can carry its own subtitle tracks.
+  useEffect(() => {
+    const hls = hlsRef.current;
+    if (!hls || source?.kind !== 'hls') return;
+    const onTracks = () => setSubTracks((cur) => sortTracks([
+      ...cur.filter((t) => t.hlsIndex === undefined),
+      ...hls.subtitleTracks.map((t, i) => ({ id: `hls:${i}`, lang: t.lang ?? 'und', label: t.name || languageName(t.lang ?? 'und'), source: 'Stream', hlsIndex: i })),
+    ], preferredLang));
+    hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, onTracks);
+    return () => { hls.off(Hls.Events.SUBTITLE_TRACKS_UPDATED, onTracks); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, levels]);
+
+  const chooseSub = useCallback(async (id: string) => {
+    setSubId(id);
+    setCues([]); setSubText([]);
+    const hls = hlsRef.current;
+    if (hls) { hls.subtitleTrack = -1; hls.subtitleDisplay = false; }
+    if (id === 'off') return;
+    lastSubId.current = id;
+    const track = subTracks.find((t) => t.id === id);
+    if (!track) return;
+    if (track.hlsIndex !== undefined && hls) { hls.subtitleTrack = track.hlsIndex; return; }
+    setSubLoading(true);
+    try { setCues(await loadCues(track)); }
+    catch { flash('Couldn’t load those subtitles'); setSubId('off'); }
+    finally { setSubLoading(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTracks]);
+
+  // Auto-select subtitles in the profile's language when "subtitles on" is set.
+  const autoPicked = useRef<string>();
+  useEffect(() => {
+    if (!profile?.prefs.subtitlesOn || subId !== 'off' || !subTracks.length) return;
+    const key = `${session?.meta.id}|${session?.video?.id}`;
+    if (autoPicked.current === key) return;
+    const match = subTracks.find((t) => toIso1(t.lang) === toIso1(preferredLang));
+    if (match) { autoPicked.current = key; void chooseSub(match.id); }
+  }, [subTracks, subId, profile?.prefs.subtitlesOn, preferredLang, session, chooseSub]);
+
+  const loadLocalSub = async (f: File) => {
+    const parsed = parseSubtitles(await f.text());
+    if (!parsed.length) return flash('That file has no subtitles we can read');
+    const t: SubTrack = { id: `local:${f.name}`, lang: 'und', label: f.name.replace(/\.(srt|vtt)$/i, ''), source: 'Your device', cues: parsed };
+    setSubTracks((cur) => [t, ...cur.filter((x) => x.id !== t.id)]);
+    setSubId(t.id); setCues(parsed); lastSubId.current = t.id;
+    flash('Subtitles loaded');
+  };
+
+  // Render the current cue(s). Our own overlay (instead of <track>) avoids CORS issues, works with
+  // remuxed streams (time offset) and lets people resize, restyle and re-sync subtitles.
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v || subId === 'off') { setSubText([]); return; }
+    const track = subTracks.find((t) => t.id === subId);
+    if (track?.hlsIndex !== undefined) {
+      // hls.js puts its cues in a hidden native text track; mirror them into the overlay.
+      const tt = () => [...v.textTracks].find((x) => x.mode !== 'disabled' && (x.kind === 'subtitles' || x.kind === 'captions'));
+      const onCue = () => {
+        const t = tt(); if (!t) return;
+        t.mode = 'hidden';
+        setSubText([...(t.activeCues ?? [])].map((c) => (c as VTTCue).text));
+      };
+      const id = window.setInterval(onCue, 250);
+      return () => window.clearInterval(id);
+    }
+    if (!cues.length) return;
+    let raf = 0, last = '';
+    const loop = () => {
+      const now = v.currentTime + (source?.kind === 'remux' ? offset : 0);
+      const lines = activeCues(cues, now, subDelay).map((c) => c.text);
+      const key = lines.join('\u0000');
+      if (key !== last) { last = key; setSubText(lines); }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [cues, subId, subDelay, offset, source, subTracks]);
+
+  const toggleSubs = () => {
+    if (subId !== 'off') { void chooseSub('off'); flash('Subtitles off'); return; }
+    const pick = (lastSubId.current && subTracks.find((t) => t.id === lastSubId.current))
+      || subTracks.find((t) => toIso1(t.lang) === toIso1(preferredLang)) || subTracks[0];
+    if (pick) { void chooseSub(pick.id); flash(`Subtitles: ${pick.label}`); }
+    else flash('No subtitles found — load a file from the menu');
+  };
+  const nudgeDelay = (d: number) => setSubDelay((x) => { const n = Math.round((x + d) * 10) / 10; flash(`Subtitle delay ${n > 0 ? '+' : ''}${n.toFixed(1)}s`); return n; });
+  const changeSpeed = (dir: 1 | -1 | 0, exact?: number) => {
+    const v = videoRef.current; if (!v || isLive) return;
+    const i = SPEEDS.indexOf(speed);
+    const next = exact ?? SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 2 : i) + dir))];
+    v.playbackRate = next; setSpeed(next); flash(`Speed ${next}×`);
+  };
+  useEffect(() => { const v = videoRef.current; if (v) v.playbackRate = speed; }, [source, speed]);
+
   // ---------- next episode ----------
   const nextVideo = useMemo(() => {
     const vids = session?.meta.videos ?? [];
@@ -283,8 +450,8 @@ export default function Player() {
     return n && (!n.released || new Date(n.released).getTime() < Date.now()) ? n : undefined;
   }, [session]);
 
-  const playNext = useCallback(async () => {
-    if (!session || !nextVideo || !profile?.prefs.autoplayNext) return;
+  const playNext = useCallback(async (manual = false) => {
+    if (!session || !nextVideo || !profile || (!manual && !profile.prefs.autoplayNext)) return;
     setStatus(`Loading S${nextVideo.season}E${nextVideo.episode}…`);
     setWaiting(true);
     const found = rankStreams(await fetchStreams(addons, session.meta.type, nextVideo.id), profile.prefs.quality);
@@ -330,18 +497,37 @@ export default function Player() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === 'INPUT') return;
+      const tgt = e.target as HTMLElement;
+      if (tgt.tagName === 'INPUT' && (tgt as HTMLInputElement).type !== 'range') return;
+      if (e.ctrlKey || e.metaKey || e.altKey || helpOpen || sharing) return;
       const v = videoRef.current;
       if (!v) return;
-      const k = e.key.toLowerCase();
-      if (k === ' ' || k === 'k') { e.preventDefault(); toggle(); }
+      const raw = e.key;
+      const k = raw.toLowerCase();
+      let handled = true;
+      if (k === ' ' || k === 'k') toggle();
       else if (k === 'f') void toggleFs();
-      else if (k === 'm') v.muted = !v.muted;
-      else if (k === 'arrowright' || k === 'l') skip(10);
-      else if (k === 'arrowleft' || k === 'j') skip(-10);
-      else if (k === 'arrowup') { e.preventDefault(); v.volume = Math.min(1, v.volume + 0.1); }
-      else if (k === 'arrowdown') { e.preventDefault(); v.volume = Math.max(0, v.volume - 0.1); }
-      else if (k === 'escape' && !document.fullscreenElement) nav(-1);
+      else if (k === 'm') { v.muted = !v.muted; flash(v.muted ? 'Muted' : 'Sound on'); }
+      else if (k === 'arrowright' || k === 'l') skip(k === 'l' ? 10 : e.shiftKey ? 30 : 10);
+      else if (k === 'arrowleft' || k === 'j') skip(k === 'j' ? -10 : e.shiftKey ? -30 : -10);
+      else if (k === 'arrowup') { v.volume = Math.min(1, v.volume + 0.1); v.muted = false; flash(`Volume ${Math.round(v.volume * 100)}%`); }
+      else if (k === 'arrowdown') { v.volume = Math.max(0, v.volume - 0.1); flash(`Volume ${Math.round(v.volume * 100)}%`); }
+      else if (/^[0-9]$/.test(raw) && duration && !isLive) seekTo((Number(raw) / 10) * duration);
+      else if (raw === 'Home' && !isLive) seekTo(0);
+      else if (raw === 'End' && !isLive && duration) seekTo(duration - 5);
+      else if (raw === '>' || raw === '.' && e.shiftKey) changeSpeed(1);
+      else if (raw === '<' || raw === ',' && e.shiftKey) changeSpeed(-1);
+      else if (k === 'c') toggleSubs();
+      else if (raw === ']') nudgeDelay(0.1);
+      else if (raw === '[') nudgeDelay(-0.1);
+      else if (k === 'n') { if (nextVideo) void playNext(true); else handled = false; }
+      else if (k === 'p') pip();
+      else if (k === 's') { v.pause(); setSharing(true); }
+      else if (k === 'i') setShowStats((x) => !x);
+      else if (raw === '?') openHelp(true);
+      else if (k === 'escape') { if (menu) setMenu(false); else if (!document.fullscreenElement) nav(-1); }
+      else handled = false;
+      if (handled) e.preventDefault();
       poke();
     };
     window.addEventListener('keydown', onKey);
@@ -376,6 +562,30 @@ export default function Player() {
         <iframe src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} title={title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
       ) : (
         <video ref={videoRef} playsInline autoPlay preload="auto" className="h-full w-full" onClick={toggle} onDoubleClick={() => void toggleFs()} />
+      )}
+
+      <input ref={fileRef} type="file" accept=".srt,.vtt,text/vtt,application/x-subrip" className="hidden" aria-label="Load subtitles file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void loadLocalSub(f); e.target.value = ''; }} />
+
+      {/* Subtitles */}
+      {subText.length > 0 && source?.kind !== 'youtube' && (
+        <div className={`pointer-events-none absolute inset-x-0 flex justify-center px-6 text-center transition-all ${uiVisible ? 'bottom-32 sm:bottom-36' : 'bottom-10 sm:bottom-14'}`}>
+          <p className={`max-w-4xl whitespace-pre-line font-semibold leading-snug ${SUB_SIZE[profile?.prefs.subtitleSize ?? 'md']}`}>
+            {subText.map((l, i) => <span key={i} className={`${SUB_STYLE[profile?.prefs.subtitleStyle ?? 'shadow']} block`} dangerouslySetInnerHTML={{ __html: sanitizeCue(l) }} />)}
+          </p>
+        </div>
+      )}
+
+      {toast && <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-sm font-semibold backdrop-blur">{toast}</div>}
+
+      {showStats && (
+        <div className="absolute left-4 top-24 z-10 w-64 rounded-xl bg-black/75 p-3 font-mono text-[11px] leading-relaxed text-ink-300 backdrop-blur sm:left-6">
+          <p className="mb-1 font-sans text-xs font-bold text-white">Stream stats <span className="font-normal text-ink-400">(i to close)</span></p>
+          <p>source: {source?.kind}{stream.infoHash ? ' · p2p' : ''}</p>
+          {stats && <><p>peers: {stats.peers}</p><p>speed: {formatSpeed(stats.downloadSpeed)}</p><p>cached: {Math.round((stats.progress ?? 0) * 100)}%</p>{stats.fileName && <p className="truncate">file: {stats.fileName}</p>}</>}
+          <p>buffer ahead: {Math.max(0, buffered - time).toFixed(1)}s</p>
+          {videoRef.current?.videoHeight ? <p>resolution: {videoRef.current.videoWidth}×{videoRef.current.videoHeight}</p> : null}
+          <p>speed: {speed}× · subs: {subId === 'off' ? 'off' : subTracks.find((t) => t.id === subId)?.label}{subDelay ? ` (${subDelay > 0 ? '+' : ''}${subDelay}s)` : ''}</p>
+        </div>
       )}
 
       {/* Buffering / connecting */}
@@ -453,12 +663,44 @@ export default function Player() {
             </div>
 
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
-              {nextVideo && <button onClick={() => void playNext()} className="btn-ghost hidden sm:inline-flex"><SkipForward className="h-4 w-4" />Next episode</button>}
+              {nextVideo && <button onClick={() => void playNext(true)} className="btn-ghost hidden sm:inline-flex"><SkipForward className="h-4 w-4" />Next episode</button>}
               <div className="relative">
-                <button onClick={() => setMenu((m) => !m)} className="btn-ghost px-3" aria-label="Quality and source">
+                <button onClick={() => setMenu((m) => (m === 'subs' ? false : 'subs'))} className={`btn-icon bg-transparent ${subId !== 'off' ? 'text-moto-400' : ''}`} aria-label="Subtitles (c)" title="Subtitles (c)">
+                  {subLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Subtitles className="h-5 w-5" />}
+                </button>
+                {menu === 'subs' && (
+                  <div className="absolute bottom-14 right-0 max-h-[60vh] w-[min(88vw,340px)] overflow-y-auto rounded-2xl border border-white/10 bg-ink-900/95 p-2 shadow-2xl backdrop-blur-xl">
+                    <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Subtitles</p>
+                    <button onClick={() => void chooseSub('off')} className={`w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10 ${subId === 'off' ? 'text-moto-400' : ''}`}>Off</button>
+                    {subTracks.map((t) => (
+                      <button key={t.id} onClick={() => void chooseSub(t.id)} className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10 ${subId === t.id ? 'text-moto-400' : ''}`}>
+                        <span className="min-w-0 flex-1 truncate">{t.label}</span><span className="shrink-0 text-[11px] text-ink-400">{t.source}</span>
+                      </button>
+                    ))}
+                    {!subTracks.length && <p className="px-3 py-2 text-xs text-ink-400">No subtitles found for this title yet. Add the OpenSubtitles addon, or load a file.</p>}
+                    <button onClick={() => fileRef.current?.click()} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10"><Upload className="h-4 w-4" />Load .srt / .vtt from device</button>
+                    {subId !== 'off' && (<>
+                      <p className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-ink-400">Sync <span className="normal-case tracking-normal">([ and ])</span></p>
+                      <div className="flex items-center gap-2 px-3 py-1">
+                        <button onClick={() => nudgeDelay(-0.1)} className="btn-icon h-8 w-8" aria-label="Subtitles earlier"><Minus className="h-4 w-4" /></button>
+                        <span className="flex-1 text-center text-sm tabular-nums">{subDelay > 0 ? '+' : ''}{subDelay.toFixed(1)} s</span>
+                        <button onClick={() => nudgeDelay(0.1)} className="btn-icon h-8 w-8" aria-label="Subtitles later"><Plus className="h-4 w-4" /></button>
+                      </div>
+                      <p className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-ink-400">Size</p>
+                      <div className="flex gap-1 px-3 pb-2">
+                        {(['sm', 'md', 'lg', 'xl'] as const).map((z) => (
+                          <button key={z} onClick={() => setPrefs({ subtitleSize: z })} className={`flex-1 rounded-lg py-1.5 text-xs font-bold uppercase ${(profile?.prefs.subtitleSize ?? 'md') === z ? 'bg-moto-600' : 'bg-white/10 hover:bg-white/15'}`}>{z}</button>
+                        ))}
+                      </div>
+                    </>)}
+                  </div>
+                )}
+              </div>
+              <div className="relative">
+                <button onClick={() => setMenu((m) => (m === 'main' ? false : 'main'))} className="btn-ghost px-3" aria-label="Quality and source">
                   <Settings2 className="h-4 w-4" /><QualityBadge q={levels.length && level >= 0 ? (levels[level].height >= 2000 ? '4K' : levels[level].height >= 1000 ? '1080p' : levels[level].height >= 700 ? '720p' : '480p') : qualityOf(stream)} />
                 </button>
-                {menu && (
+                {menu === 'main' && (
                   <div className="absolute bottom-14 right-0 max-h-[60vh] w-[min(88vw,360px)] overflow-y-auto rounded-2xl border border-white/10 bg-ink-900/95 p-2 shadow-2xl backdrop-blur-xl">
                     {levels.length > 1 && (<>
                       <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Quality</p>
@@ -468,6 +710,12 @@ export default function Player() {
                           {l.height ? `${l.height}p` : `Level ${i + 1}`} <span className="text-xs text-ink-400">{Math.round(l.bitrate / 1000)} kbps</span>
                         </button>
                       ))}
+                    </>)}
+                    {!isLive && (<>
+                      <p className="px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Speed <span className="normal-case tracking-normal">(&lt; and &gt;)</span></p>
+                      <div className="flex flex-wrap gap-1 px-3 pb-1">
+                        {SPEEDS.map((x) => <button key={x} onClick={() => changeSpeed(0, x)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${speed === x ? 'bg-moto-600' : 'bg-white/10 hover:bg-white/15'}`}>{x}×</button>)}
+                      </div>
                     </>)}
                     {alternatives.length > 0 && (<>
                       <p className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-ink-400">Other sources</p>
@@ -482,6 +730,7 @@ export default function Player() {
                 )}
               </div>
               {'pictureInPictureEnabled' in document && <button onClick={pip} className="btn-icon hidden bg-transparent sm:inline-flex" aria-label="Picture in picture"><PictureInPicture2 className="h-5 w-5" /></button>}
+              <button onClick={() => openHelp(true)} className="btn-icon hidden bg-transparent lg:inline-flex" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)"><Keyboard className="h-5 w-5" /></button>
               <button onClick={() => void toggleFs()} className="btn-icon bg-transparent" aria-label="Fullscreen">{fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}</button>
             </div>
           </div>
@@ -500,4 +749,13 @@ export default function Player() {
       )}
     </div>
   );
+}
+
+/** Subtitle cues may contain <i>, <b>, <u> and <font> tags; keep the safe styling ones, escape everything else. */
+function sanitizeCue(text: string) {
+  const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return esc
+    .replace(/&lt;(\/?)(i|b|u)&gt;/gi, '<$1$2>')
+    .replace(/&lt;\/?(font|c|v|ruby|rt|span)[^&]*?&gt;/gi, '')
+    .replace(/\{\\an?\d+\}/g, '');
 }

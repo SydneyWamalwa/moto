@@ -5,6 +5,11 @@ export const config = {
   port: Number(process.env.PORT ?? 11470),
   host: process.env.HOST ?? '0.0.0.0',
   tmdbKey: process.env.TMDB_API_KEY ?? '',
+  /** Free key from https://www.omdbapi.com/apikey.aspx: IMDb, Rotten Tomatoes, Metacritic ratings and awards. */
+  omdbKey: process.env.OMDB_API_KEY ?? '',
+  /** SQLite file for Moto Social (accounts, follows, activity). Set SOCIAL=off to disable. */
+  socialDb: process.env.SOCIAL_DB ?? './data/social.db',
+  socialEnabled: (process.env.SOCIAL ?? 'on') !== 'off',
   tmdbRegion: (process.env.TMDB_REGION ?? 'KE').toUpperCase(),
   cacheDir: resolve(process.env.CACHE_DIR ?? './.moto-cache'),
   cacheMaxBytes: Number(process.env.CACHE_MAX_GB ?? 20) * 1024 ** 3,

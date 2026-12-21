@@ -53,6 +53,10 @@ export interface Profile {
     quality: Quality;
     autoplayNext: boolean;
     subtitles: string;
+    /** Turn subtitles on automatically when a track in the preferred language exists */
+    subtitlesOn?: boolean;
+    subtitleSize?: 'sm' | 'md' | 'lg' | 'xl';
+    subtitleStyle?: 'shadow' | 'box' | 'yellow';
     region: string;
     reduceData: boolean;
   };

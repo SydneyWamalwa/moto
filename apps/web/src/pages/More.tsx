@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Puzzle, Settings, Sparkles, Users, UserRoundCog } from 'lucide-react';
+import { CalendarDays, ChevronRight, Puzzle, Settings, Sparkles, Users, UserRoundCog, Library } from 'lucide-react';
 import { useActiveProfile } from '../store/profiles';
 import { Avatar } from '../components/Avatar';
 
 const ITEMS = [
   { to: '/replay', label: 'Replay', desc: 'Your monthly and yearly recap', icon: Sparkles, accent: true },
+  { to: '/library', label: 'Library', desc: 'Watchlist, favourites, continue watching', icon: Library },
   { to: '/people', label: 'People', desc: 'Actors, actresses and directors', icon: Users },
   { to: '/calendar', label: 'Calendar', desc: 'Upcoming and past releases', icon: CalendarDays },
   { to: '/addons', label: 'Addons', desc: 'Official and community addons', icon: Puzzle },
