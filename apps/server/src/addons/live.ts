@@ -32,6 +32,45 @@ export const liveManifest: Manifest = {
   official: true,
 };
 
+/**
+ * Kenyan broadcasters that stream live on their official YouTube channels.
+ * `id` is the iptv-org channel id where one exists (so the logo and details come from there);
+ * `youtube` is the channel path, by id, which never changes even if the @handle does.
+ * To add a channel: open its YouTube page, copy the UC… id from the URL or "Share channel".
+ */
+const KENYA_YOUTUBE: { id: string; name: string; youtube: string; categories: string[] }[] = [
+  { id: 'CitizenTV.ke', name: 'Citizen TV', youtube: 'channel/UChBQgieUidXV1CmDxSdRm3g', categories: ['general', 'news'] },
+  { id: 'NTVKenya.ke', name: 'NTV Kenya', youtube: 'channel/UCqBJ47FjJcl61fmSbcadAVg', categories: ['general', 'news'] },
+  { id: 'KTNHome.ke', name: 'KTN Home', youtube: 'channel/UCxwLQ-jZdlaUnk8UER3YnJA', categories: ['entertainment'] }, // "KTN HOME 2": check this is the right one
+  { id: 'KTNNews.ke', name: 'KTN News', youtube: 'channel/UCKVsdeoHExltrWMuK0hOWmg', categories: ['news'] },
+  { id: 'K24.ke', name: 'K24 TV', youtube: 'channel/UCt3SE-Mvs3WwP7UW-PiFdqQ', categories: ['general', 'news'] },
+  { id: 'TV47Kenya.ke', name: 'TV47', youtube: 'channel/UC_zA9UIWE1fB-jfFk_DBSYw', categories: ['general', 'news'] },
+  { id: 'KBCChannel1.ke', name: 'KBC Channel 1', youtube: 'channel/UCypNjM5hP1qcUqQZe57jNfg', categories: ['general', 'news'] },
+  { id: 'Y254.ke', name: 'Y254 TV', youtube: 'channel/UCyN7zreAYtk9mRmuCw4ZzHA', categories: ['entertainment', 'music'] },
+  { id: 'HeritageTV.ke', name: 'Heritage TV', youtube: 'channel/UCRoBNnEFKod7W160jJoy2Tg', categories: ['general'] },
+  { id: 'EbruTV.ke', name: 'Ebru TV', youtube: 'channel/UCdYjYt4YGhEbCGMv1fbv0pg', categories: ['general'] },
+  { id: 'SwitchTV.ke', name: 'Switch TV', youtube: 'channel/UCUhrpGr_luwUzVaxiW5Jkhw', categories: ['entertainment'] },
+  { id: 'KissTV.ke', name: 'Kiss TV', youtube: 'channel/UCLGrhz3UascsRUPCiCZYPAw', categories: ['entertainment', 'music'] },
+  { id: 'BTV.ke', name: 'KTN Burudani (BTV)', youtube: 'channel/UC6xAaYm5tm5QanqhSUc5yJQ', categories: ['entertainment'] },
+  { id: 'LookTV.ke', name: 'Look TV', youtube: 'channel/UCU3x6gJviJvqL74TSY7k3bQ', categories: ['entertainment'] }, // check this is the right one
+  { id: 'SparkTV.ke', name: 'Spark TV', youtube: 'channel/UCo4wUlhvdbCQwmRzRE8thrg', categories: ['entertainment'] },
+];
+const YOUTUBE_BY_CHANNEL = new Map(KENYA_YOUTUBE.map((k) => [k.id, k]));
+
+/** The video id of a YouTube channel's current live broadcast, or null when it isn't live. */
+const ytLive = new TTLCache<string | null>(5 * 60_000, 100);
+function youtubeLiveId(path: string): Promise<string | null> {
+  return ytLive.get(path, async () => {
+    const res = await fetch(`https://www.youtube.com/${path}/live`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en' },
+      signal: AbortSignal.timeout(10000),
+    });
+    const html = await res.text();
+    if (!/"isLiveNow":true|"isLive":true/.test(html)) return null;
+    return html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1] ?? null;
+  }).catch(() => null);
+}
+
 interface Channel { id: string; name: string; country: string; categories: string[]; is_nsfw: boolean; closed: string | null; logo?: string; website?: string; network?: string }
 interface RawStream { channel: string | null; url: string; quality?: string | null; referrer?: string | null; user_agent?: string | null; title?: string }
 interface Logo { channel: string; url: string; width?: number }
@@ -57,9 +96,16 @@ async function load(): Promise<Index> {
       list.push(s);
       byChannel.set(s.channel, list);
     }
+    // Kenyan YouTube channels that iptv-org doesn't list yet
+    const known = new Set(channels.map((c) => c.id));
+    for (const k of KENYA_YOUTUBE) {
+      if (!known.has(k.id)) channels.push({ id: k.id, name: k.name, country: 'KE', categories: k.categories, is_nsfw: false, closed: null });
+    }
     const index = new Map<string, Channel & { logoUrl?: string }>();
     for (const c of channels) {
-      if (c.is_nsfw || c.closed || blocked.has(c.id) || !byChannel.has(c.id)) continue;
+      const yt = YOUTUBE_BY_CHANNEL.get(c.id);
+      if (yt) { c.name = yt.name; c.closed = null; blocked.delete(c.id); }
+      if (c.is_nsfw || c.closed || blocked.has(c.id) || !(byChannel.has(c.id) || yt)) continue;
       index.set(c.id, { ...c, logoUrl: logoBy.get(c.id) ?? c.logo });
     }
     return { channels: index, streams: byChannel };
@@ -107,7 +153,9 @@ export const liveAddon = new AddonBuilder(liveManifest)
       (!countries || countries.has(c.country))
       && (!extra.genre || c.categories.includes(extra.genre))
       && (!q || c.name.toLowerCase().includes(q)));
-    list.sort((a, b) => Number(!!b.logoUrl) - Number(!!a.logoUrl) || a.name.localeCompare(b.name));
+    // Main Kenyan channels first, then channels with logos, then A–Z
+    const featured = (c: Channel) => Number(YOUTUBE_BY_CHANNEL.has(c.id));
+    list.sort((a, b) => featured(b) - featured(a) || Number(!!b.logoUrl) - Number(!!a.logoUrl) || a.name.localeCompare(b.name));
     const skip = Number(extra.skip ?? 0);
     return { metas: list.slice(skip, skip + PAGE).map(toPreview), cacheMaxAge: 3600 };
   })
@@ -135,6 +183,14 @@ export const liveAddon = new AddonBuilder(liveManifest)
     // Highest quality first
     const rank = ['4K', '1080p', '720p', '480p', 'SD', 'Live'];
     out.sort((a, b) => rank.indexOf(a.quality!) - rank.indexOf(b.quality!));
-    return { streams: out, cacheMaxAge: 600 };
+
+    // Official YouTube live broadcast first, plus a link to open it on YouTube
+    const yt = YOUTUBE_BY_CHANNEL.get(id.replace(/^iptv:/, ''));
+    if (yt) {
+      const videoId = await youtubeLiveId(yt.youtube);
+      if (videoId) out.unshift({ ytId: videoId, name: 'Moto Live\nYouTube', title: `${yt.name} · live on YouTube`, quality: 'Live' });
+      out.push({ externalUrl: `https://www.youtube.com/${yt.youtube}/live`, name: 'Moto Live\nYouTube', title: videoId ? 'Open on YouTube' : 'Not live right now · open on YouTube' });
+    }
+    return { streams: out, cacheMaxAge: yt ? 300 : 600 };
   })
   .build();
