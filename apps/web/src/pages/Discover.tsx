@@ -6,6 +6,7 @@ import { fetchCatalog } from '../lib/addons';
 import type { MetaPreview } from '../lib/types';
 import { PosterGrid } from '../components/Row';
 import { Skeleton } from '../components/Skeleton';
+import { ScrollChips } from '../components/ScrollChips';
 import { countryName, flag } from '../lib/geo';
 
 const TYPES = [{ id: 'movie', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'tv', label: 'Channels' }];
@@ -19,7 +20,10 @@ export default function Discover() {
 
   const catalogs = useMemo(() => addons.flatMap((a) => a.manifest.catalogs
     .filter((c) => c.type === type && c.type !== 'person' && c.id !== 'search' && !c.extra?.some((e) => e.isRequired && e.name === 'search'))
-    .map((c) => ({ addon: a, catalog: c, key: `${a.manifest.id}|${c.id}` }))), [addons, type]);
+    .map((c) => ({ addon: a, catalog: c, key: `${a.manifest.id}|${c.id}` })))
+    // "Popular" always comes first (Moto's own before other addons'), the rest keep their order
+    .map((c, i) => ({ c, rank: /^popular$/i.test(c.catalog.id) || /^popular$/i.test(c.catalog.name) ? (c.addon.manifest.official ? 0 : 1) : 2, i }))
+    .sort((x, y) => x.rank - y.rank || x.i - y.i).map((x) => x.c), [addons, type]);
 
   const selectedKey = params.get('addon') && params.get('catalog') ? `${params.get('addon')}|${params.get('catalog')}` : catalogs[0]?.key;
   const sel = catalogs.find((c) => c.key === selectedKey) ?? catalogs[0];
@@ -81,7 +85,7 @@ export default function Discover() {
         </div>
       </div>
 
-      <div className="scroll-row mb-4">
+      <ScrollChips className="mb-4">
         {addonsLoading && !catalogs.length && Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-9 w-32 shrink-0 rounded-full" />)}
         {catalogs.map((c) => (
           <button key={c.key} onClick={() => update({ addon: c.addon.manifest.id, catalog: c.catalog.id, genre: null, provider: null, country: null, region: null })}
@@ -90,7 +94,7 @@ export default function Discover() {
             <span className="text-[10px] text-ink-400">{c.addon.manifest.name.replace(/^Moto /, '')}</span>
           </button>
         ))}
-      </div>
+      </ScrollChips>
 
       {extras.length > 0 && (
         <div className="mb-6 flex flex-wrap items-center gap-3">

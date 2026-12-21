@@ -7,6 +7,7 @@ import { FollowButton, UserAvatar, UserLink, WatchingNowCard } from '../componen
 import { titleHref } from '../components/PosterCard';
 import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
+import { BackButton } from '../components/BackButton';
 
 export default function UserProfile() {
   const { username = '' } = useParams();
@@ -20,6 +21,7 @@ export default function UserProfile() {
 
   return (
     <div className="px-4 pt-4 sm:px-6 lg:px-8">
+      <BackButton fallback="/friends" className="mb-4" />
       <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
         <UserAvatar user={u} size={112} />
         <div className="min-w-0 flex-1">

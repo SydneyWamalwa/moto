@@ -7,6 +7,7 @@ import { fetchMeta } from '../lib/addons';
 import type { Credit } from '../lib/types';
 import { PosterCard, playHref } from '../components/PosterCard';
 import { Skeleton } from '../components/Skeleton';
+import { BackButton } from '../components/BackButton';
 import { EmptyState } from '../components/EmptyState';
 
 type Filter = 'all' | 'movie' | 'series';
@@ -55,7 +56,8 @@ export default function Person() {
         {person.background && <img src={person.background} alt="" className="h-full w-full scale-110 object-cover opacity-30 blur-2xl" />}
         <div className="absolute inset-0 bg-gradient-to-b from-moto-900/30 via-ink-950/70 to-ink-950" />
       </div>
-      <div className="relative px-4 pt-6 sm:px-6 lg:px-8 lg:pt-12">
+      <div className="relative px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6">
+        <BackButton fallback="/people" className="mb-4 lg:mb-6" />
         <div className="flex flex-col items-center gap-6 text-center sm:flex-row sm:items-end sm:text-left">
           <div className="h-44 w-44 shrink-0 overflow-hidden rounded-full bg-ink-800 shadow-2xl ring-4 ring-moto-600/60 sm:h-56 sm:w-56">
             {person.poster ? <img src={person.poster} alt={person.name} className="h-full w-full object-cover" /> : <UserRound className="m-auto h-full w-1/2 text-ink-400" />}

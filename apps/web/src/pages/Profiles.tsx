@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2, Baby } from 'lucide-react';
 import { AVATARS, COLORS, newProfile, useProfiles, type Profile } from '../store/profiles';
 import { Avatar } from '../components/Avatar';
 import { Logo } from '../components/Logo';
+import { BackButton } from '../components/BackButton';
 
 export default function Profiles() {
   const { profiles, select, create, update, remove, activeId } = useProfiles();
@@ -14,7 +15,8 @@ export default function Profiles() {
   const choose = (id: string) => { select(id); nav('/'); };
 
   return (
-    <div className="safe-top flex min-h-screen flex-col items-center bg-[radial-gradient(ellipse_at_top,rgba(229,9,31,.18),transparent_60%)] px-4 py-10">
+    <div className="safe-top relative flex min-h-screen flex-col items-center bg-[radial-gradient(ellipse_at_top,rgba(229,9,31,.18),transparent_60%)] px-4 py-10">
+      {!editing && activeId && profiles.some((p) => p.id === activeId) && <BackButton fallback="/" className="absolute left-4 top-4 sm:left-6 sm:top-6" />}
       <Logo />
       {editing ? (
         <ProfileEditor initial={editing === 'new' ? undefined : editing} canCancel={profiles.length > 0}

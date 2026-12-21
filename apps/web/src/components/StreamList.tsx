@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2 } from 'lucide-react';
+import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2, ExternalLink, Youtube, Puzzle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { providerUrl, parseMagnet } from '../lib/providers';
 import type { SourcedStream } from '../lib/addons';
 import { QUALITY_ORDER, qualityOf, isTorrent, streamHints, formatBytes } from '../lib/streams';
 import type { Quality } from '../lib/types';
@@ -15,7 +17,14 @@ export function QualityBadge({ q }: { q: Quality }) {
   return <span className={`inline-flex min-w-[3.25rem] justify-center rounded-md px-1.5 py-0.5 text-[11px] font-extrabold tracking-wide ${Q_STYLE[q] ?? 'bg-white/15 text-white'}`}>{q === 'Unknown' ? 'AUTO' : q}</span>;
 }
 
-export function StreamList({ streams, loading, onPlay }: { streams: SourcedStream[]; loading: boolean; onPlay: (s: SourcedStream) => void }) {
+export interface NoStreamsHelp {
+  title: string;
+  providers?: { name: string; logo?: string }[];
+  onTrailer?: () => void;
+  onMagnet: (s: SourcedStream) => void;
+}
+
+export function StreamList({ streams, loading, onPlay, help }: { streams: SourcedStream[]; loading: boolean; onPlay: (s: SourcedStream) => void; help?: NoStreamsHelp }) {
   const [filter, setFilter] = useState<Quality | 'All'>('All');
   const counts = useMemo(() => {
     const c = new Map<Quality, number>();
@@ -69,11 +78,58 @@ export function StreamList({ streams, loading, onPlay }: { streams: SourcedStrea
         })}
       </ul>
       {loading && <p className="flex items-center gap-2 py-4 text-sm text-ink-400"><Loader2 className="h-4 w-4 animate-spin" /> Asking your addons for streams…</p>}
-      {!loading && !streams.length && (
+      {!loading && !streams.length && (help ? <NoStreams help={help} /> : (
         <p className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-ink-400">
-          No streams found for this title. Install stream addons from the <a href="#/addons" className="text-moto-400 underline">Addons</a> page.
+          No streams found. Add a stream addon on the <Link to="/addons" className="text-moto-400 underline">Addons</Link> page.
         </p>
+      ))}
+    </div>
+  );
+}
+
+/** Shown when no addon has a stream: legal places to watch, the trailer, a magnet link, or more addons. */
+function NoStreams({ help }: { help: NoStreamsHelp }) {
+  const [magnet, setMagnet] = useState('');
+  const parsed = parseMagnet(magnet);
+  const services = (help.providers ?? []).map((p) => ({ ...p, url: providerUrl(p.name, help.title) })).filter((p) => p.url);
+
+  return (
+    <div className="space-y-4 rounded-xl border border-dashed border-white/10 p-4 text-sm">
+      <p className="text-ink-300">None of your addons has a stream for this yet. You can still:</p>
+
+      {services.length > 0 && (
+        <div className="space-y-2">
+          {services.map((p) => (
+            <a key={p.name} href={p.url} target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-3 rounded-xl bg-white/[.04] p-3 font-semibold transition hover:bg-white/[.08]">
+              {p.logo ? <img src={p.logo} alt="" className="h-7 w-7 rounded-lg" /> : <span className="grid h-7 w-7 place-items-center rounded-lg bg-moto-600 text-xs font-extrabold">{p.name[0]}</span>}
+              Watch on {p.name}<ExternalLink className="ml-auto h-4 w-4 text-ink-400" />
+            </a>
+          ))}
+        </div>
       )}
+
+      {help.onTrailer && (
+        <button onClick={help.onTrailer} className="flex w-full items-center gap-3 rounded-xl bg-white/[.04] p-3 text-left font-semibold transition hover:bg-white/[.08]">
+          <Youtube className="h-5 w-5 text-moto-400" /> Watch the trailer
+        </button>
+      )}
+
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        if (parsed) help.onMagnet({ infoHash: parsed.infoHash, sources: parsed.sources.length ? parsed.sources : undefined, title: help.title, name: 'Magnet', addonName: 'Your magnet link', addonId: 'magnet' } as SourcedStream);
+      }} className="space-y-2">
+        <label className="flex items-center gap-2 font-semibold"><Magnet className="h-4 w-4 text-moto-400" /> Have a magnet link for it?</label>
+        <div className="flex gap-2">
+          <input value={magnet} onChange={(e) => setMagnet(e.target.value)} placeholder="magnet:?xt=urn:btih:…" className="input min-w-0 flex-1" />
+          <button className="btn-primary px-4" disabled={!parsed}>Play</button>
+        </div>
+      </form>
+
+      <Link to="/addons" className="flex items-center gap-3 rounded-xl bg-white/[.04] p-3 font-semibold transition hover:bg-white/[.08]">
+        <Puzzle className="h-5 w-5 text-moto-400" /> Add a stream addon
+        <span className="ml-auto text-xs font-normal text-ink-400">community addons by URL</span>
+      </Link>
     </div>
   );
 }

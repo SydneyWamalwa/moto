@@ -10,6 +10,7 @@ import type { MetaPreview } from '../lib/types';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
 import { Skeleton } from '../components/Skeleton';
+import { ScrollChips } from '../components/ScrollChips';
 import { EmptyState } from '../components/EmptyState';
 
 const REGIONS = [
@@ -70,19 +71,19 @@ export default function LiveTV() {
         </section>
       )}
 
-      <div className="scroll-row mb-3">
+      <ScrollChips className="mb-3">
         {REGIONS.map((r) => (
           <button key={r.id} onClick={() => set({ region: r.id, country: '' })} className={`chip ${region === r.id ? 'chip-active' : ''}`}>{r.label}</button>
         ))}
-      </div>
+      </ScrollChips>
 
       {region === 'africa' && countries.length > 0 && (
-        <div className="scroll-row mb-3">
+        <ScrollChips className="mb-3">
           <button onClick={() => set({ country: '' })} className={`chip ${!country ? 'chip-active' : ''}`}>All countries</button>
           {[...countries].sort((a, b) => countryName(a).localeCompare(countryName(b))).map((cc) => (
             <button key={cc} onClick={() => set({ country: cc })} className={`chip ${country === cc ? 'chip-active' : ''}`}>{flag(cc)} {countryName(cc)}</button>
           ))}
-        </div>
+        </ScrollChips>
       )}
       {region === 'world' && (
         <div className="mb-3 flex items-center gap-2">
@@ -92,10 +93,10 @@ export default function LiveTV() {
       )}
 
       {!profile?.kids && categories.length > 0 && (
-        <div className="scroll-row mb-6">
+        <ScrollChips className="mb-6">
           <button onClick={() => set({ genre: '' })} className={`chip ${!genre ? 'chip-active' : ''}`}>All</button>
           {categories.map((c) => <button key={c} onClick={() => set({ genre: c })} className={`chip capitalize ${genre === c ? 'chip-active' : ''}`}>{c}</button>)}
-        </div>
+        </ScrollChips>
       )}
 
       {channels.loading && !channels.data?.length ? (

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv, UserRound } from 'lucide-react';
+import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv, UserRound, ExternalLink } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
@@ -10,6 +10,8 @@ import type { Video } from '../lib/types';
 import { useActiveProfile, useInList, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
 import { StreamList } from '../components/StreamList';
+import { BackButton } from '../components/BackButton';
+import { providerUrl } from '../lib/providers';
 import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import { ShareSheet } from '../components/ShareSheet';
@@ -122,6 +124,7 @@ export default function Detail() {
     if (next) { setVideo(next); setSeason(next.season ?? 0); }
   };
   const lib = meta ? { id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background, releaseInfo: meta.releaseInfo, posterShape: meta.posterShape, addonId } : null;
+  const isLiveType = type === 'tv' || type === 'channel';
   useShortcuts({
     Enter: () => best && play(best),
     w: () => lib && toggle(type === 'tv' || type === 'channel' ? 'channels' : 'watchlist', lib),
@@ -130,6 +133,7 @@ export default function Detail() {
     s: () => setSharing(true),
     n: () => goEpisode(1),
     p: () => goEpisode(-1),
+    Escape: () => ((window.history.state as { idx?: number } | null)?.idx ? nav(-1) : nav(isLiveType ? '/live' : '/discover')),
   }, !!meta && !trailer && !sharing);
 
   if (metaState.loading || addonsLoading) return <DetailSkeleton />;
@@ -149,7 +153,8 @@ export default function Detail() {
         <div className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/50 to-transparent" />
       </div>
 
-      <div className="relative px-4 pt-8 sm:px-6 lg:px-8 lg:pt-24">
+      <div className="relative px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6">
+        <BackButton fallback={isLive ? '/live' : '/discover'} className="mb-4 lg:mb-14" />
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_480px]">
           <div className="animate-fadeUp">
             <div className="flex gap-6">
@@ -194,9 +199,11 @@ export default function Detail() {
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Also available on</p>
                 <div className="flex flex-wrap gap-2">
                   {meta.providers.map((p) => (
-                    <span key={p.name} className="inline-flex items-center gap-2 rounded-full bg-white/5 py-1 pl-1 pr-3 text-xs font-medium">
+                    <a key={p.name} href={providerUrl(p.name, meta.name)} target="_blank" rel="noopener noreferrer"
+                      className={`inline-flex items-center gap-2 rounded-full bg-white/5 py-1 pr-3 text-xs font-medium transition hover:bg-white/15 ${p.logo ? 'pl-1' : 'pl-3'}`}>
                       {p.logo && <img src={p.logo} alt="" className="h-6 w-6 rounded-full" />}{p.name}
-                    </span>
+                      {providerUrl(p.name, meta.name) && <ExternalLink className="h-3 w-3 text-ink-400" />}
+                    </a>
                   ))}
                 </div>
               </div>
@@ -276,7 +283,8 @@ export default function Detail() {
                 <h2 className="font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : 'Streams'}</h2>
                 <button onClick={() => setShowStreams(false)} className="btn-icon h-8 w-8 lg:hidden" aria-label="Close"><X className="h-4 w-4" /></button>
               </div>
-              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} />
+              <StreamList streams={ranked} loading={streamsLoading} onPlay={play}
+                help={isLive ? undefined : { title: meta.name, providers: meta.providers, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </div>
           </aside>
         </div>
