@@ -37,9 +37,10 @@ export const myStreamsManifest: Manifest = {
   version: '0.2.0',
   name: ADDON_NAME,
   description: `Streams from ${ADDON_NAME}.`,
-  types: ['movie', 'series'],
+  types: ['movie', 'series', 'anime'],
   resources: ['stream'],
-  idPrefixes: ['tt'],          // IMDb ids: tt0111161 (movie), tt0944947:1:2 (series S1E2)
+  // IMDb ids: tt0111161 (movie), tt0944947:1:2 (series S1E2); Kitsu ids for anime: kitsu:1376:1 (episode 1)
+  idPrefixes: ['tt', 'kitsu'],
   catalogs: [],
   behaviorHints: { p2p: true },
   official: true,

@@ -8,6 +8,5 @@ build/
 .DS_Store
 apps/server/data/
 apps/desktop/out/
-apps/mobile/android/
 apps/mobile/ios/
 .moto-cache/

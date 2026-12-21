@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Moto — Stream everything. Download for Windows and Android</title>
+<meta name="description" content="Movies, series and live TV from Africa and the world. Download Moto for Windows and Android, or watch in your browser." />
+<meta name="theme-color" content="#07070a" />
+<meta property="og:title" content="Moto — Stream everything" />
+<meta property="og:description" content="Movies, series and live TV from Africa and the world. Free for Windows and Android." />
+<meta property="og:image" content="icon-512.png" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --red: #e5091f; --red-hi: #ff5a68; --red-lo: #a0000f;
+    --ink-950: #07070a; --ink-900: #0d0d12; --ink-850: #121219; --ink-800: #181820; --ink-700: #23232e;
+    --ink-400: #8a8a99; --ink-300: #b4b4c2;
+    --display: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--ink-950); color: #fff; font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; text-decoration: none; }
+  img, svg { display: block; }
+  .wrap { width: min(1180px, 100% - 40px); margin-inline: auto; }
+
+  /* ambient light + grain */
+  .glow { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+  .glow i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; animation: drift 18s ease-in-out infinite alternate; }
+  .glow i:nth-child(1) { width: 620px; height: 620px; background: radial-gradient(circle, #e5091f 0%, transparent 70%); top: -220px; left: -120px; }
+  .glow i:nth-child(2) { width: 520px; height: 520px; background: radial-gradient(circle, #ff5a68 0%, transparent 70%); top: 160px; right: -200px; opacity: .3; animation-duration: 24s; }
+  .glow i:nth-child(3) { width: 700px; height: 700px; background: radial-gradient(circle, #6d0010 0%, transparent 70%); bottom: -400px; left: 30%; opacity: .45; animation-duration: 30s; }
+  @keyframes drift { to { transform: translate(60px, 40px) scale(1.08); } }
+  .grain { position: fixed; inset: -50%; z-index: 1; pointer-events: none; opacity: .06; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  main, header, footer { position: relative; z-index: 2; }
+
+  /* nav */
+  header { position: sticky; top: 0; backdrop-filter: blur(16px); background: rgba(7,7,10,.55); border-bottom: 1px solid rgba(255,255,255,.06); }
+  nav { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+  .brand { display: flex; align-items: center; gap: 10px; font: 800 22px/1 var(--display); letter-spacing: -.02em; }
+  .brand img { width: 34px; height: 34px; }
+  .navlinks { display: flex; gap: 28px; align-items: center; font-size: 14px; color: var(--ink-300); }
+  .navlinks a:hover { color: #fff; }
+  .navlinks .pill { color: #fff; padding: 8px 16px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); }
+  .navlinks .pill:hover { background: rgba(255,255,255,.14); }
+  @media (max-width: 760px) { .navlinks a:not(.pill) { display: none; } }
+
+  /* hero */
+  .hero { padding: 84px 0 40px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 56px; align-items: center; }
+  @media (max-width: 980px) { .hero { grid-template-columns: 1fr; padding-top: 56px; text-align: center; } .hero .ctas, .hero .tags { justify-content: center; } }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; background: rgba(229,9,31,.12); border: 1px solid rgba(229,9,31,.35); color: #ffc6ca; font-size: 13px; font-weight: 600; }
+  .eyebrow .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red-hi); box-shadow: 0 0 0 0 rgba(255,90,104,.7); animation: pulse 2s infinite; margin-left: 6px; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(255,90,104,0); } 100% { box-shadow: 0 0 0 0 rgba(255,90,104,0); } }
+  h1 { font: 800 clamp(44px, 7vw, 84px)/1.0 var(--display); letter-spacing: -.045em; margin: 22px 0 20px; }
+  h1 .grad { background: linear-gradient(100deg, #fff 0%, #ffc6ca 40%, var(--red-hi) 70%, var(--red) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .lede { font-size: clamp(17px, 2vw, 20px); color: var(--ink-300); max-width: 560px; }
+  @media (max-width: 980px) { .lede { margin-inline: auto; } }
+
+  .ctas { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
+  .dl { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 22px 14px 16px; border-radius: 18px; min-width: 250px; transition: transform .2s, box-shadow .2s, background .2s; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); }
+  .dl:hover { transform: translateY(-2px); background: rgba(255,255,255,.09); }
+  .dl.primary { background: linear-gradient(135deg, var(--red-hi), var(--red) 55%, var(--red-lo)); border-color: transparent; box-shadow: 0 0 0 1px rgba(248,40,59,.4), 0 18px 50px -10px rgba(229,9,31,.65); }
+  .dl.primary:hover { box-shadow: 0 0 0 1px rgba(248,40,59,.6), 0 24px 60px -10px rgba(229,9,31,.8); }
+  .dl .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: rgba(0,0,0,.22); flex-shrink: 0; }
+  .dl .ic svg { width: 24px; height: 24px; }
+  .dl small { display: block; font-size: 12px; opacity: .8; font-weight: 500; }
+  .dl b { display: block; font: 700 18px/1.2 var(--display); letter-spacing: -.01em; }
+  .dl .meta { font-size: 11px; opacity: .7; margin-top: 2px; }
+  .dl .badge { position: absolute; top: -10px; right: 14px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #fff; color: var(--red); display: none; }
+  .dl.mine .badge { display: block; }
+  .browser { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; color: var(--ink-300); font-size: 14px; }
+  .browser:hover { color: #fff; }
+  .tags { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 26px; color: var(--ink-400); font-size: 13px; }
+  .tags span { display: inline-flex; align-items: center; gap: 6px; }
+  .tags svg { width: 16px; height: 16px; color: #4ade80; }
+
+  /* device mockups (pure CSS) */
+  .stage { position: relative; height: 520px; perspective: 1600px; }
+  @media (max-width: 980px) { .stage { height: 420px; max-width: 620px; margin: 10px auto 0; width: 100%; } }
+  .laptop { position: absolute; left: 0; right: 40px; top: 40px; transform: rotateY(-14deg) rotateX(6deg); transform-style: preserve-3d; animation: float 7s ease-in-out infinite; }
+  @keyframes float { 50% { transform: rotateY(-14deg) rotateX(6deg) translateY(-10px); } }
+  .screen { aspect-ratio: 16/10; border-radius: 16px 16px 6px 6px; padding: 10px; background: linear-gradient(180deg, #2a2a35, #15151c); box-shadow: 0 50px 100px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.08); }
+  .ui { height: 100%; border-radius: 8px; overflow: hidden; background: var(--ink-950); position: relative; }
+  .ui .hero-art { position: absolute; inset: 0 0 45% 0; background: radial-gradient(120% 90% at 75% 20%, #ff5a68 0%, #a0000f 35%, #1b0206 70%, var(--ink-950) 100%); }
+  .ui .hero-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,7,10,.95) 0%, rgba(7,7,10,.2) 60%), linear-gradient(0deg, var(--ink-950) 0%, transparent 50%); }
+  .ui .title { position: absolute; left: 6%; top: 9%; z-index: 1; }
+  .ui .title i { display: block; height: 10px; border-radius: 4px; background: #fff; margin-bottom: 7px; }
+  .ui .title i:nth-child(1) { width: 150px; height: 18px; }
+  .ui .title i:nth-child(2) { width: 120px; opacity: .4; }
+  .ui .title i:nth-child(3) { width: 90px; opacity: .4; }
+  .ui .title b { display: inline-block; margin-top: 8px; width: 64px; height: 20px; border-radius: 6px; background: var(--red); }
+  .ui .rows { position: absolute; left: 6%; right: 0; bottom: 5%; display: grid; gap: 8px; }
+  .ui .row { display: flex; gap: 8px; }
+  .ui .row i { flex: 0 0 13%; aspect-ratio: 2/3; border-radius: 6px; background: linear-gradient(160deg, var(--c1), var(--c2)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .ui .row.wide i { flex-basis: 22%; aspect-ratio: 16/9; }
+  .base { height: 14px; margin: 0 -6%; border-radius: 0 0 18px 18px; background: linear-gradient(180deg, #3a3a46, #1c1c24); box-shadow: 0 30px 60px -20px rgba(0,0,0,.9); }
+  .phone { position: absolute; right: 0; bottom: 0; width: 34%; max-width: 210px; aspect-ratio: 9/19; border-radius: 34px; padding: 9px; background: linear-gradient(160deg, #34343f, #121218); box-shadow: 0 40px 80px -20px rgba(0,0,0,.95), 0 0 0 1px rgba(255,255,255,.1); transform: rotate(6deg); animation: float2 6s ease-in-out infinite; }
+  @keyframes float2 { 50% { transform: rotate(6deg) translateY(-14px); } }
+  .phone .ui { border-radius: 26px; }
+  .phone .live { position: absolute; inset: 0; padding: 26px 12px 12px; display: grid; gap: 9px; align-content: start; }
+  .phone .live .tv { aspect-ratio: 16/9; border-radius: 10px; background: linear-gradient(135deg, #1f2937, #0b0b10); position: relative; overflow: hidden; }
+  .phone .live .tv::before { content: "LIVE"; position: absolute; left: 7px; top: 7px; font: 700 8px/1 Inter; letter-spacing: .1em; padding: 3px 6px; border-radius: 4px; background: var(--red); }
+  .phone .live .tv::after { content: ""; position: absolute; inset: 0; background: radial-gradient(70% 90% at 70% 60%, rgba(255,90,104,.55), transparent 60%); }
+  .phone .live .ch { display: flex; gap: 7px; align-items: center; }
+  .phone .live .ch i { width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(135deg, var(--c1), var(--c2)); flex-shrink: 0; }
+  .phone .live .ch b { height: 7px; border-radius: 4px; background: rgba(255,255,255,.35); flex: 1; }
+  .phone .notch { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); width: 34%; height: 14px; border-radius: 999px; background: #000; z-index: 2; }
+
+  /* stats */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.08); border-radius: 22px; overflow: hidden; margin: 70px 0 30px; }
+  .stats div { background: rgba(13,13,18,.85); padding: 26px 22px; }
+  .stats b { display: block; font: 800 30px/1 var(--display); letter-spacing: -.03em; background: linear-gradient(180deg, #fff, #ffc6ca); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .stats span { display: block; margin-top: 8px; color: var(--ink-400); font-size: 14px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+
+  /* sections */
+  section { padding: 90px 0 10px; }
+  .kicker { color: var(--red-hi); font-weight: 700; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+  h2 { font: 800 clamp(32px, 4.4vw, 52px)/1.05 var(--display); letter-spacing: -.035em; margin: 12px 0 14px; max-width: 760px; }
+  .sub { color: var(--ink-300); max-width: 640px; font-size: 17px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
+  @media (max-width: 980px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .card { position: relative; padding: 28px; border-radius: 22px; background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.02)); border: 1px solid rgba(255,255,255,.08); overflow: hidden; transition: border-color .25s, transform .25s; }
+  .card:hover { border-color: rgba(248,40,59,.45); transform: translateY(-3px); }
+  .card::before { content: ""; position: absolute; width: 240px; height: 240px; right: -90px; top: -90px; background: radial-gradient(circle, rgba(229,9,31,.28), transparent 70%); opacity: 0; transition: opacity .3s; }
+  .card:hover::before { opacity: 1; }
+  .card .fi { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: rgba(229,9,31,.14); border: 1px solid rgba(229,9,31,.35); color: #ff9aa2; margin-bottom: 18px; }
+  .card .fi svg { width: 22px; height: 22px; }
+  .card h3 { font: 700 19px/1.3 var(--display); letter-spacing: -.01em; margin-bottom: 8px; }
+  .card p { color: var(--ink-300); font-size: 15px; }
+  .card.big { grid-column: span 2; }
+  .card.full { grid-column: 1 / -1; }
+  @media (max-width: 640px) { .card.big { grid-column: span 1; } }
+
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; counter-reset: s; }
+  @media (max-width: 860px) { .steps { grid-template-columns: 1fr; } }
+  .step { padding: 28px; border-radius: 22px; border: 1px dashed rgba(255,255,255,.14); counter-increment: s; }
+  .step::before { content: counter(s); display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--ink-950); font: 800 17px/1 var(--display); margin-bottom: 18px; }
+  .step h3 { font: 700 19px/1.3 var(--display); margin-bottom: 6px; }
+  .step p { color: var(--ink-300); font-size: 15px; }
+
+  .help { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 44px; }
+  @media (max-width: 860px) { .help { grid-template-columns: 1fr; } }
+  .help .card ol { margin: 12px 0 0 20px; color: var(--ink-300); font-size: 15px; display: grid; gap: 6px; }
+  .help .card ol b { color: #fff; }
+  kbd { font: 600 12px/1 Inter; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.15); }
+
+  details { border-bottom: 1px solid rgba(255,255,255,.08); padding: 22px 0; }
+  details:first-of-type { border-top: 1px solid rgba(255,255,255,.08); margin-top: 36px; }
+  summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; gap: 20px; font: 700 18px/1.4 var(--display); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font-size: 26px; line-height: 1; color: var(--red-hi); transition: transform .25s; }
+  details[open] summary::after { transform: rotate(45deg); }
+  details p { color: var(--ink-300); margin-top: 10px; max-width: 760px; }
+
+  .final { margin: 110px 0 60px; padding: 64px 40px; border-radius: 32px; text-align: center; position: relative; overflow: hidden; background: radial-gradient(120% 140% at 50% 0%, rgba(229,9,31,.45), rgba(13,13,18,.9) 60%); border: 1px solid rgba(248,40,59,.3); }
+  .final h2 { margin-inline: auto; }
+  .final .sub { margin-inline: auto; }
+  .final .ctas { justify-content: center; }
+
+  footer { border-top: 1px solid rgba(255,255,255,.06); padding: 30px 0 50px; color: var(--ink-400); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; }
+  footer a:hover { color: #fff; }
+
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .8s ease, transform .8s ease; }
+  .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="glow" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grain" aria-hidden="true"></div>
+
+<header>
+  <nav class="wrap">
+    <a class="brand" href="#"><img src="icon.svg" alt="" />Moto</a>
+    <div class="navlinks">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#faq">FAQ</a>
+      <a class="pill" href="https://moto-orwq.onrender.com" target="_blank" rel="noopener">Open in browser</a>
+    </div>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>Now on Windows and Android</span>
+      <h1>Stream <span class="grad">everything.</span><br />Built for Africa.</h1>
+      <p class="lede">Movies, series and live TV from across Africa and the world, in one beautiful app. Hundreds of sources for every title, in the language you want, on the internet you have.</p>
+      <div class="ctas">
+        <a class="dl primary" id="dl-win" href="https://github.com/SydneyWamalwa/moto/releases/latest/download/Moto-Setup-Windows.exe">
+          <span class="badge">Your device</span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9Zm8.3 1.2L21 21.5V13h-9.7v7.1Zm0-16.2v7.2H21V2.5l-9.7 1.4Z"/></svg></span>
+          <span><small>Download for</small><b>Windows</b><span class="meta" data-meta="win">Windows 10 and 11 · 64-bit</span></span>
+        </a>
+        <a class="dl" id="dl-android" href="https://github.com/SydneyWamalwa/moto/releases/latest/download/Moto-Android.apk">
+          <span class="badge">Your device</span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.12c-1.77 0-3.43.38-4.92 1.02L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.6 10.6 0 0 0 1 18h22a10.6 10.6 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg></span>
+          <span><small>Download for</small><b>Android</b><span class="meta" data-meta="android">Android 5.1 and newer · APK</span></span>
+        </a>
+      </div>
+      <a class="browser" href="https://moto-orwq.onrender.com" target="_blank" rel="noopener">or watch in your browser, nothing to install
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      <div class="tags">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>Free</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>No ads</span>
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg>One account on every device</span>
+      </div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="laptop">
+        <div class="screen"><div class="ui">
+          <div class="hero-art"></div>
+          <div class="title"><i></i><i></i><i></i><b></b></div>
+          <div class="rows">
+            <div class="row wide">
+              <i style="--c1:#ff5a68;--c2:#4a0008"></i><i style="--c1:#f59e0b;--c2:#3b1d02"></i><i style="--c1:#22d3ee;--c2:#06303a"></i><i style="--c1:#a78bfa;--c2:#1e1442"></i>
+            </div>
+            <div class="row">
+              <i style="--c1:#e5091f;--c2:#22050a"></i><i style="--c1:#10b981;--c2:#03281c"></i><i style="--c1:#f472b6;--c2:#3a0b24"></i><i style="--c1:#60a5fa;--c2:#0a1d3a"></i><i style="--c1:#fbbf24;--c2:#2e1d02"></i><i style="--c1:#c084fc;--c2:#250b3a"></i>
+            </div>
+          </div>
+        </div></div>
+        <div class="base"></div>
+      </div>
+      <div class="phone"><div class="notch"></div><div class="ui"><div class="live">
+        <div class="tv"></div>
+        <div class="ch"><i style="--c1:#ff5a68;--c2:#7a0010"></i><b></b></div>
+        <div class="ch"><i style="--c1:#22c55e;--c2:#064e2a"></i><b style="flex:.7"></b></div>
+        <div class="ch"><i style="--c1:#3b82f6;--c2:#0b2559"></i><b style="flex:.85"></b></div>
+        <div class="ch"><i style="--c1:#f59e0b;--c2:#5a3305"></i><b style="flex:.6"></b></div>
+        <div class="ch"><i style="--c1:#a855f7;--c2:#3b0b63"></i><b style="flex:.75"></b></div>
+      </div></div></div>
+    </div>
+  </div>
+
+  <div class="stats reveal">
+    <div><b>Hundreds</b><span>of sources for every movie and episode</span></div>
+    <div><b>Live TV</b><span>from across Africa, including Kenyan news</span></div>
+    <div><b>Up to 4K</b><span>with the same quality on slow Wi-Fi</span></div>
+    <div><b>Any language</b><span>switch audio and subtitles while you watch</span></div>
+  </div>
+
+  <section id="features">
+    <div class="reveal">
+      <span class="kicker">Why Moto</span>
+      <h2>Everything you want to watch. None of the waiting.</h2>
+      <p class="sub">Moto brings your movies, shows and live channels together, then does the hard work so they start fast and keep playing.</p>
+    </div>
+    <div class="grid">
+      <div class="card big reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg></div>
+        <h3>Fast on your own internet</h3>
+        <p>Moto for Windows streams on your own computer, straight over your connection, so movies start in seconds and play without buffering. When the Wi-Fi gets weak, Moto loads ahead instead of lowering the picture.</p>
+      </div>
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="m17 2-5 5-5-5"/></svg></div>
+        <h3>Live TV across Africa</h3>
+        <p>News, sport, music and culture channels from Kenya, Nigeria, South Africa and dozens more countries.</p>
+      </div>
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8h14M5 12h10M5 16h7"/><path d="m17 14 4 4-4 4"/></svg></div>
+        <h3>Your language</h3>
+        <p>Pick the audio language you prefer and Moto starts dubbed and dual-audio releases in it. Subtitles in 25 languages.</p>
+      </div>
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+        <h3>Binge without friction</h3>
+        <p>Every episode one swipe away in the player, next episode autoplay, and Continue Watching on all your devices.</p>
+      </div>
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5"/></svg></div>
+        <h3>Watch with friends</h3>
+        <p>Profiles for the whole family, follow friends, see what they're watching and share what you love.</p>
+      </div>
+      <div class="card full reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6M12 16v6M4.9 4.9l4.2 4.2M14.9 14.9l4.2 4.2M2 12h6M16 12h6M4.9 19.1l4.2-4.2M14.9 9.1l4.2-4.2"/></svg></div>
+        <h3>Powered by addons</h3>
+        <p>Moto speaks the open addon protocol, so you choose where your catalogs and streams come from: movies, series, anime and more. Add one with a single link.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="reveal">
+      <span class="kicker">How it works</span>
+      <h2>From download to watching in a minute.</h2>
+    </div>
+    <div class="steps">
+      <div class="step reveal"><h3>Install Moto</h3><p>Download for Windows or Android above. It's free and takes a few seconds.</p></div>
+      <div class="step reveal"><h3>Sign in or create a profile</h3><p>Your watchlist, progress and settings follow you to every device.</p></div>
+      <div class="step reveal"><h3>Press play</h3><p>Pick a movie, episode or channel. Moto finds the best source for your connection and starts it.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="reveal">
+      <span class="kicker">Installing</span>
+      <h2>A quick note before you install.</h2>
+      <p class="sub">Moto is distributed directly, not through an app store yet, so your device asks you to confirm once.</p>
+    </div>
+    <div class="help">
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9Zm8.3 1.2L21 21.5V13h-9.7v7.1Zm0-16.2v7.2H21V2.5l-9.7 1.4Z"/></svg></div>
+        <h3>Windows</h3>
+        <ol>
+          <li>Open <b>Moto-Setup-Windows.exe</b>.</li>
+          <li>If you see "Windows protected your PC", choose <b>More info</b>, then <b>Run anyway</b>.</li>
+          <li>Moto installs and opens by itself.</li>
+        </ol>
+      </div>
+      <div class="card reveal">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.12c-1.77 0-3.43.38-4.92 1.02L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.6 10.6 0 0 0 1 18h22a10.6 10.6 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg></div>
+        <h3>Android</h3>
+        <ol>
+          <li>Open <b>Moto-Android.apk</b> from your downloads.</li>
+          <li>If asked, allow your browser to <b>install unknown apps</b>, then go back.</li>
+          <li>Tap <b>Install</b>, then <b>Open</b>.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="reveal">
+      <span class="kicker">FAQ</span>
+      <h2>Questions, answered.</h2>
+    </div>
+    <details class="reveal"><summary>Is Moto free?</summary><p>Yes. Moto is free to download and use, with no ads.</p></details>
+    <details class="reveal"><summary>Why is the Windows app faster than the website?</summary><p>The app streams movies and episodes on your own computer, over your own internet. The website shares one server with everyone. You can also keep using the website and turn on Settings → "Stream on this computer" while the app is open.</p></details>
+    <details class="reveal"><summary>Does Moto save movies on my device?</summary><p>No. Moto only keeps what it needs to play smoothly while you watch, and clears it when you stop.</p></details>
+    <details class="reveal"><summary>Will it work on slow or expensive data?</summary><p>Yes. Turn on Data saver in Settings to prefer smaller files and cap live TV at 720p. On weak Wi-Fi, Moto loads ahead so playback doesn't stop.</p></details>
+    <details class="reveal"><summary>Do I need a new account on each device?</summary><p>No. Sign in once on each device and your profiles, watchlist and progress are there.</p></details>
+    <details class="reveal"><summary>Is there an iPhone or Mac app?</summary><p>Not yet. On iPhone, iPad and Mac, open Moto in your browser and add it to your home screen.</p></details>
+  </section>
+
+  <div class="final reveal">
+    <h2>Ready when you are.</h2>
+    <p class="sub">Download Moto and press play on something great tonight.</p>
+    <div class="ctas">
+      <a class="dl primary" href="https://github.com/SydneyWamalwa/moto/releases/latest/download/Moto-Setup-Windows.exe">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.1 10.4 4v7.1H3V5.1Zm0 13.8 7.4 1.1v-7H3v5.9Zm8.3 1.2L21 21.5V13h-9.7v7.1Zm0-16.2v7.2H21V2.5l-9.7 1.4Z"/></svg></span>
+        <span><small>Download for</small><b>Windows</b></span>
+      </a>
+      <a class="dl" href="https://github.com/SydneyWamalwa/moto/releases/latest/download/Moto-Android.apk">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.12c-1.77 0-3.43.38-4.92 1.02L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.6 10.6 0 0 0 1 18h22a10.6 10.6 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg></span>
+        <span><small>Download for</small><b>Android</b></span>
+      </a>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© <span id="year"></span> Moto</span>
+    <span style="display:flex;gap:20px">
+      <a href="https://moto-orwq.onrender.com" target="_blank" rel="noopener">Open Moto</a>
+      <a href="https://github.com/SydneyWamalwa/moto/releases" target="_blank" rel="noopener">All releases</a>
+      <a href="https://github.com/SydneyWamalwa/moto" target="_blank" rel="noopener">Source</a>
+    </span>
+  </div>
+</footer>
+
+<script>
+  document.getElementById('year').textContent = new Date().getFullYear();
+
+  // Highlight the download for this device
+  const ua = navigator.userAgent;
+  const mine = /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'win' : null;
+  if (mine) {
+    const a = document.getElementById(`dl-${mine}`);
+    const other = document.getElementById(mine === 'win' ? 'dl-android' : 'dl-win');
+    a.classList.add('mine', 'primary'); other.classList.remove('primary');
+    if (mine === 'android') a.parentNode.prepend(a);
+  }
+
+  // Version and file sizes from the latest release
+  fetch('https://api.github.com/repos/SydneyWamalwa/moto/releases/latest').then((r) => r.ok ? r.json() : null).then((rel) => {
+    if (!rel) return;
+    const mb = (b) => `${Math.round(b / 1048576)} MB`;
+    for (const asset of rel.assets || []) {
+      const key = /\.exe$/i.test(asset.name) ? 'win' : /\.apk$/i.test(asset.name) ? 'android' : null;
+      const el = key && document.querySelector(`[data-meta="${key}"]`);
+      if (el) el.textContent = `${rel.tag_name.replace(/^v/, 'Version ')} · ${mb(asset.size)}`;
+    }
+  }).catch(() => {});
+
+  // Fade sections in as they scroll into view
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+</script>
+</body>
+</html>

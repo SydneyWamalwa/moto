@@ -1,3 +1,4 @@
+import './util/errlog.js';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
@@ -17,6 +18,7 @@ import { ratingsRouter } from './ratings/routes.js';
 import { subtitlesRouter } from './subtitles/routes.js';
 import { openDb } from './social/db.js';
 import { socialRouter } from './social/routes.js';
+import { adminRouter } from './admin/routes.js';
 import { officialAddons } from './addons/registry.js';
 
 export async function createApp() {
@@ -66,6 +68,7 @@ export async function createApp() {
   app.use('/api/img', imageRouter);
   app.use('/api/ratings', ratingsRouter);
   app.use('/api/subtitles', subtitlesRouter);
+  app.use('/api/admin', adminRouter(socialDb));
   if (socialDb) app.use('/api/social', socialRouter(socialDb));
   else app.use('/api/social', (_req, res) => res.status(501).json({ error: 'Moto Social is not enabled on this server' }));
 

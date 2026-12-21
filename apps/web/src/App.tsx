@@ -8,6 +8,7 @@ import { ShortcutsHelp } from './components/ShortcutsHelp';
 import { AuthGate } from './components/AuthGate';
 
 const Discover = lazy(() => import('./pages/Discover'));
+const Admin = lazy(() => import('./pages/Admin'));
 const Detail = lazy(() => import('./pages/Detail'));
 const Player = lazy(() => import('./pages/Player'));
 const LiveTV = lazy(() => import('./pages/LiveTV'));
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="friends" element={<Friends />} />
             <Route path="u/:username" element={<UserProfile />} />
             <Route path="more" element={<More />} />
+            <Route path="admin" element={<Admin />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
