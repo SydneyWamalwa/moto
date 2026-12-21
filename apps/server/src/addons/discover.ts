@@ -161,7 +161,8 @@ async function meta(type: 'movie' | 'series', rawId: string): Promise<Meta | nul
   const region = d['watch/providers']?.results?.[config.tmdbRegion] ?? d['watch/providers']?.results?.US;
   const providers = [...(region?.flatrate ?? []), ...(region?.free ?? []), ...(region?.ads ?? [])]
     .map((p: Raw) => ({ name: p.provider_name, logo: p.logo_path ? `${IMG}/w92${p.logo_path}` : undefined }));
-  const logo = d.images?.logos?.[0]?.file_path;
+  const logos = (d.images?.logos ?? []) as { iso_639_1?: string | null; file_path: string }[];
+  const logo = (logos.find((l) => l.iso_639_1 === 'en') ?? logos.find((l) => !l.iso_639_1) ?? logos[0])?.file_path;
 
   const base: Meta = {
     ...preview(d, type),

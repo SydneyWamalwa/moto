@@ -43,6 +43,9 @@ export const myStreamsManifest: Manifest = {
   catalogs: [],
   behaviorHints: { p2p: true },
   official: true,
+  // The app asks these directly from the viewer's browser (their own connection), and only falls
+  // back to this server if that fails: cloud servers are often blocked or rate-limited upstream.
+  upstreams: bases,
 };
 
 const cache = new TTLCache<Stream[]>(30 * 60_000, 1000);
@@ -57,28 +60,38 @@ function label(s: Stream): Stream {
 /** Same torrent file, or same URL, counts as a duplicate. */
 const keyOf = (s: Stream) => (s.infoHash ? `${s.infoHash.toLowerCase()}:${s.fileIdx ?? ''}` : s.url ?? s.torrentUrl ?? s.ytId ?? s.externalUrl ?? JSON.stringify(s));
 
-async function fromAddon(base: string, type: string, id: string): Promise<Stream[]> {
+/** Streams from one upstream addon, retried once; null when it couldn't be reached. */
+async function fromAddon(base: string, type: string, id: string): Promise<Stream[] | null> {
   const url = `${base}/stream/${type}/${encodeURIComponent(id)}.json`;
-  try {
-    return await cache.get(url, async () => (await fetchJson<{ streams?: Stream[] }>(url, { headers: HEADERS }, 20000)).streams ?? []);
-  } catch (e) {
-    console.warn(`[mystreams] ${url}: ${(e as Error).message}`);
-    return [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await cache.get(url, async () => (await fetchJson<{ streams?: Stream[] }>(url, { headers: HEADERS }, 20000)).streams ?? []);
+    } catch (e) {
+      console.warn(`[mystreams] ${url}: ${(e as Error).message}`);
+      lastError = (e as Error).message;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 800));
+    }
   }
+  return null;
 }
+let lastError = '';
 
 export const myStreamsAddon = new AddonBuilder(myStreamsManifest)
   .stream(async ({ type, id }) => {
     if (!/^tt\d+/.test(id)) return { streams: [] };
     const results = await Promise.all(bases.map((b) => fromAddon(b, type, id)));
+    // None answered: report an error (never cached) instead of an empty list that looks like "no streams"
+    if (results.every((r) => r === null)) throw new Error(`Couldn't reach ${ADDON_NAME}: ${lastError}`);
     const seen = new Set<string>();
     const streams: Stream[] = [];
     for (const s of results.flat()) {
+      if (!s) continue;
       const k = keyOf(s);
       if (seen.has(k)) continue;
       seen.add(k);
       streams.push(label(s));
     }
-    return { streams, cacheMaxAge: 1800 };
+    // Cache good answers longer than empty or partial ones, which may fill in soon
+    return { streams, cacheMaxAge: streams.length && !results.includes(null) ? 1800 : 120 };
   })
   .build();

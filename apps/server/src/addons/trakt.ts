@@ -61,7 +61,8 @@ export function traktPreview(r: Raw, k: Kind): MetaPreview {
     name: r.title,
     poster: img(r.images?.poster) ?? metahub('poster', imdb),
     background: img(r.images?.fanart) ?? metahub('background', imdb),
-    logo: img(r.images?.logo) ?? metahub('logo', imdb),
+    // Metahub's logos are the English ones; Trakt returns whichever language it has first
+    logo: metahub('logo', imdb) ?? img(r.images?.logo),
     description: r.overview ?? undefined,
     releaseInfo: r.year ? String(r.year) : undefined,
     imdbRating: r.rating ? Number(r.rating).toFixed(1) : undefined,

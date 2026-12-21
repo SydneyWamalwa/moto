@@ -46,6 +46,11 @@ export interface Manifest {
   behaviorHints?: { configurable?: boolean; configurationRequired?: boolean; adult?: boolean; p2p?: boolean };
   /** Moto extension: marks first-party addons in the UI. */
   official?: boolean;
+  /**
+   * Moto extension: this addon forwards to these Stremio-protocol addons (base URLs). The app asks
+   * them directly from the viewer's browser, and uses this addon as a fallback.
+   */
+  upstreams?: string[];
 }
 
 export interface MetaPreview {
