@@ -5,6 +5,9 @@ export const config = {
   port: Number(process.env.PORT ?? 11470),
   host: process.env.HOST ?? '0.0.0.0',
   tmdbKey: process.env.TMDB_API_KEY ?? '',
+  /** Trakt "Client ID": instant and free at https://trakt.tv/oauth/applications/new. Used for catalogs when no TMDB key is set. */
+  traktClientId: process.env.TRAKT_CLIENT_ID ?? '',
+  traktApiUrl: (process.env.TRAKT_API_URL ?? 'https://api.trakt.tv').replace(/\/+$/, ''),
   /** Free key from https://www.omdbapi.com/apikey.aspx: IMDb, Rotten Tomatoes, Metacritic ratings and awards. */
   omdbKey: process.env.OMDB_API_KEY ?? '',
   /** SQLite file for Moto Social (accounts, follows, activity). Set SOCIAL=off to disable. */

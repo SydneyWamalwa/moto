@@ -33,9 +33,20 @@ async function getJson<T>(url: string, timeout = 12000): Promise<T> {
   return data as Promise<T>;
 }
 
+/** A broken community addon must never take the app down: reject junk, fill in missing lists. */
+function validManifest(m: Manifest): Manifest {
+  if (!m || typeof m !== 'object' || typeof m.id !== 'string' || typeof m.name !== 'string') throw new Error('Not a valid addon manifest');
+  return {
+    ...m,
+    types: Array.isArray(m.types) ? m.types : [],
+    catalogs: Array.isArray(m.catalogs) ? m.catalogs.filter((c) => c && typeof c.id === 'string' && typeof c.type === 'string') : [],
+    resources: Array.isArray(m.resources) ? m.resources : [],
+  };
+}
+
 export function fetchManifest(url: string): Promise<Manifest> {
   if (!manifestCache.has(url)) {
-    const p = getJson<Manifest>(url);
+    const p = getJson<Manifest>(url).then(validManifest);
     manifestCache.set(url, p);
     p.catch(() => manifestCache.delete(url));
   }

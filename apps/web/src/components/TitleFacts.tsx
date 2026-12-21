@@ -70,7 +70,7 @@ export function RatingsRow({ meta, ratings, addonId }: { meta: Meta; ratings?: R
           <span className="text-xs text-ink-400">Metacritic</span>
         </span>
       )}
-      {other && <span className="inline-flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1 text-sm font-bold text-yellow-400">★ {other}<span className="text-xs font-normal text-ink-400">TMDB</span></span>}
+      {other && <span className="inline-flex items-center gap-1 rounded-lg bg-white/5 px-2.5 py-1 text-sm font-bold text-yellow-400">★ {other}<span className="text-xs font-normal text-ink-400">{meta.ratingSource ?? 'Rating'}</span></span>}
     </div>
   );
 }

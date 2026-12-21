@@ -94,7 +94,7 @@ export default function Settings() {
         </form>
         <p className="mt-3 flex items-center gap-2 text-sm">
           {health.loading ? <><Loader2 className="h-4 w-4 animate-spin" />Checking…</>
-            : health.data ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Connected to {serverUrl()} · v{health.data.version}{!health.data.tmdb && <span className="text-amber-300"> · TMDB key not set</span>}{health.data.omdb === false && <span className="text-ink-400"> · IMDb/Rotten Tomatoes ratings off (no OMDb key)</span>}</>
+            : health.data ? <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Connected to {serverUrl()} · v{health.data.version}{health.data.catalogs ? <span className="text-ink-400"> · catalogs by {health.data.catalogs === 'trakt' ? 'Trakt' : 'TMDB'}</span> : !health.data.tmdb && <span className="text-amber-300"> · catalogs off: add a free TRAKT_CLIENT_ID to the server</span>}{health.data.omdb === false && <span className="text-ink-400"> · IMDb/Rotten Tomatoes ratings off (no OMDb key)</span>}</>
             : <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Can’t reach {serverUrl()}. Start it with <code>npm start</code> or open the desktop app.</span></>}
         </p>
         <p className="mt-2 text-xs text-ink-400">On a phone, enter your computer’s address, e.g. <code>http://192.168.1.20:11470</code>.</p>

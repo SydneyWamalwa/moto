@@ -59,6 +59,8 @@ export interface MetaPreview {
   description?: string;
   releaseInfo?: string;
   imdbRating?: string;
+  /** Moto extension: where `imdbRating` really comes from when it isn't IMDb (e.g. "TMDB", "Trakt"). */
+  ratingSource?: string;
   genres?: string[];
   /** Moto extension: country code for live channels. */
   country?: string;

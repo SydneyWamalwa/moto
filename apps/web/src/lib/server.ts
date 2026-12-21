@@ -9,7 +9,7 @@ export function serverUrl(): string {
   return 'http://127.0.0.1:11470';
 }
 
-export interface Health { name: string; version: string; tmdb: boolean; region: string; omdb?: boolean; social?: boolean }
+export interface Health { name: string; version: string; tmdb: boolean; region: string; omdb?: boolean; social?: boolean; trakt?: boolean; catalogs?: 'tmdb' | 'trakt' | null }
 
 export async function checkServer(url = serverUrl()): Promise<Health | null> {
   try {

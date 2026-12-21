@@ -1,11 +1,13 @@
 import { AddonBuilder, type Meta, type MetaPreview, type Manifest, type Video, type Credit } from '@moto/addon-sdk';
 import { config } from '../config.js';
 import { TTLCache, fetchJson } from '../util/cache.js';
+import { TRAKT_NETWORKS, traktCatalog, traktMeta, traktPeopleCatalog, traktPersonMeta } from './trakt.js';
 
 /**
- * Moto Discover — metadata and "where to watch" catalogs from TMDB.
- * Covers global platforms and African ones (Showmax and friends), plus African cinema.
+ * Moto Discover — trending, African cinema, "Series on Netflix/Showmax/…", people and full metadata.
+ * Data source: TMDB when TMDB_API_KEY is set, otherwise Trakt (TRAKT_CLIENT_ID — free and instant).
  */
+export const discoverSource: 'tmdb' | 'trakt' | null = config.tmdbKey ? 'tmdb' : config.traktClientId ? 'trakt' : null;
 const API = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p';
 const cache = new TTLCache<unknown>(6 * 60 * 60_000, 2000);
@@ -37,23 +39,25 @@ const catalogs: Manifest['catalogs'] = types.flatMap((type): Manifest['catalogs'
   { type, id: 'african', name: 'Made in Africa', group: 'Africa', extra: [{ name: 'country', options: AFRICAN_COUNTRIES }, { name: 'genre', options: GENRES }, { name: 'skip' }] },
   {
     type, id: 'platform', name: 'On streaming platforms', group: 'Platforms',
-    extra: [{ name: 'provider', isRequired: true, options: Object.keys(PLATFORMS) }, { name: 'region', options: REGIONS }, { name: 'genre', options: GENRES }, { name: 'skip' }],
+    extra: [{ name: 'provider', isRequired: true, options: Object.keys(discoverSource === 'trakt' ? TRAKT_NETWORKS : PLATFORMS) }, { name: 'region', options: REGIONS }, { name: 'genre', options: GENRES }, { name: 'skip' }],
   },
   { type, id: 'upcoming', name: type === 'movie' ? 'Coming soon' : 'Airing this week' },
   { type, id: 'search', name: 'Search', extra: [{ name: 'search', isRequired: true }] },
 ]).concat([
   { type: 'person', id: 'popular_people', name: 'Popular people', extra: [{ name: 'skip' }] },
   { type: 'person', id: 'search_people', name: 'People', extra: [{ name: 'search', isRequired: true }, { name: 'skip' }] },
-]);
+])
+  // Trakt knows a show's network but not which service streams a movie, so "Movies on …" is TMDB-only.
+  .filter((c) => !(discoverSource === 'trakt' && c.id === 'platform' && c.type === 'movie'));
 
 export const discoverManifest: Manifest = {
   id: 'app.moto.discover',
   version: '1.0.0',
   name: 'Moto Discover',
-  description: 'Trending titles, African cinema and catalogs for Netflix, Showmax, Prime Video, Disney+ and more — by region. Metadata by TMDB.',
+  description: `Trending titles, African cinema and catalogs for Netflix, Showmax, Prime Video, Disney+ and more. Metadata by ${discoverSource === 'trakt' ? 'Trakt' : 'TMDB'}.`,
   types: ['movie', 'series', 'person'],
-  resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tmdb:', 'tt', 'tmdbperson:'] }],
-  idPrefixes: ['tmdb:', 'tt', 'tmdbperson:'],
+  resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tmdb:', 'tt', 'tmdbperson:', 'trakt:', 'traktperson:'] }],
+  idPrefixes: ['tmdb:', 'tt', 'tmdbperson:', 'trakt:', 'traktperson:'],
   catalogs,
   official: true,
 };
@@ -94,6 +98,7 @@ function preview(r: Raw, type: 'movie' | 'series'): MetaPreview {
     description: r.overview,
     releaseInfo: date?.slice(0, 4),
     imdbRating: r.vote_average ? r.vote_average.toFixed(1) : undefined,
+    ratingSource: 'TMDB',
   };
 }
 
@@ -252,11 +257,19 @@ async function personMeta(id: string): Promise<Meta | null> {
 
 export const discoverAddon = new AddonBuilder(discoverManifest)
   .catalog(async ({ type, id, extra }) => {
+    if (discoverSource === 'trakt') {
+      if (type === 'person') return traktPeopleCatalog(id, extra);
+      return traktCatalog(type as 'movie' | 'series', id, extra, AFRICAN_COUNTRIES);
+    }
     if (!config.tmdbKey) return { metas: [] };
     if (type === 'person') return peopleCatalog(id, extra);
     return catalog(type as 'movie' | 'series', id, extra);
   })
   .meta(async ({ type, id }) => {
+    if (discoverSource === 'trakt') {
+      if (type === 'person') return { meta: await traktPersonMeta(id), cacheMaxAge: 86400 };
+      return { meta: await traktMeta(type as 'movie' | 'series', id), cacheMaxAge: 3600 };
+    }
     if (!config.tmdbKey) return { meta: null };
     if (type === 'person') return { meta: await personMeta(id), cacheMaxAge: 86400 };
     return { meta: await meta(type as 'movie' | 'series', id), cacheMaxAge: 3600 };

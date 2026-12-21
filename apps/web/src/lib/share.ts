@@ -62,6 +62,7 @@ export function shareLink(target: 'whatsapp' | 'x', text: string, url?: string) 
 /** A public link for a title, when there is one worth sharing. */
 export function publicLink(id: string, type: string): string | undefined {
   if (/^tt\d+/.test(id)) return `https://www.imdb.com/title/${id.split(':')[0]}/`;
+  if (id.startsWith('trakt:')) { const [, k, tid] = id.split(':'); return `https://trakt.tv/${k === 'movie' ? 'movies' : 'shows'}/${tid}`; }
   if (id.startsWith('tmdb:')) return `https://www.themoviedb.org/${type === 'series' ? 'tv' : 'movie'}/${id.split(':')[1]}`;
   if (/^https?:/.test(location.origin) && !/localhost|127\.0\.0\.1/.test(location.hostname)) return `${location.origin}${location.pathname}#/title/${type}/${encodeURIComponent(id)}`;
   return undefined;

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { addonRequestHandler } from '@moto/addon-sdk';
 import { config } from './config.js';
+import { discoverSource } from './addons/discover.js';
 import { torrentRouter } from './torrent/routes.js';
 import { hlsRouter } from './live/hlsProxy.js';
 import { imageRouter } from './util/imageProxy.js';
@@ -30,6 +31,8 @@ export async function createApp() {
       name: 'Moto',
       version: '0.1.0',
       tmdb: Boolean(config.tmdbKey),
+      trakt: Boolean(config.traktClientId),
+      catalogs: discoverSource,
       omdb: Boolean(config.omdbKey),
       social: Boolean(socialDb),
       region: config.tmdbRegion,
@@ -62,7 +65,8 @@ export async function start(port = config.port): Promise<Server> {
   return new Promise((resolve) => {
     const server = app.listen(port, config.host, () => {
       console.log(`\n  🔴 Moto streaming server  →  http://localhost:${port}`);
-      if (!config.tmdbKey) console.log('  ⚠  TMDB_API_KEY not set: Moto Discover catalogs are disabled (Cinemeta still works).');
+      if (discoverSource === 'trakt') console.log('  ✓  Moto Discover catalogs: Trakt');
+      else if (!discoverSource) console.log('  ⚠  No TRAKT_CLIENT_ID or TMDB_API_KEY: Moto Discover catalogs are off (Cinemeta still works). Get a free Trakt Client ID at https://trakt.tv/oauth/applications/new');
       resolve(server);
     });
   });
