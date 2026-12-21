@@ -10,6 +10,7 @@ import { CatalogRow } from '../components/CatalogRow';
 import { MetaRow } from '../components/Row';
 import { EmptyState } from '../components/EmptyState';
 import { ReplayBanner } from '../components/ReplayBanner';
+import { ContinueWatchingRow } from '../components/ContinueWatching';
 import { peopleAddons, browseCatalog } from '../lib/people';
 import { PersonCard } from './People';
 import { ScrollRow } from '../components/Row';
@@ -49,9 +50,6 @@ export default function Home() {
   }, [addons, useDiscover, discover]);
   const hero = useAsync(() => (heroSource && !kids ? fetchCatalog(heroSource.addon, heroSource.catalog) : Promise.resolve([])), [heroSource?.addon.base, heroSource?.catalog.id, kids]);
 
-  const continueWatching = Object.values(profile?.progress ?? {})
-    .filter((p) => p.duration > 0 && p.position / p.duration < 0.95)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
 
   const rows = useMemo(() => {
     const out: { addon: LoadedAddon; catalog: CatalogDef; extra: Record<string, string> }[] = [];
@@ -85,9 +83,7 @@ export default function Home() {
 
       {!kids && <FriendsRows />}
 
-      {continueWatching.length > 0 && (
-        <MetaRow title="Continue watching" metas={continueWatching.map((p) => ({ ...p, releaseInfo: p.episodeLabel ?? p.releaseInfo }))} />
-      )}
+      <ContinueWatchingRow />
       {profile && profile.watchlist.length > 0 && <MetaRow title="My watchlist" metas={profile.watchlist} href="/library" />}
 
       {useDiscover && !kids && platformCatalog && (

@@ -18,6 +18,8 @@ import { publicLink } from '../lib/share';
 import { ScrollRow } from '../components/Row';
 import { RatingsRow, AwardsCard, Synopsis, useRatings } from '../components/TitleFacts';
 import { useShortcuts } from '../hooks/useShortcuts';
+import { newEpisodeIds } from '../lib/episodes';
+import { useEpisodes } from '../store/episodes';
 
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
@@ -48,7 +50,9 @@ export default function Detail() {
   const [video, setVideo] = useState<Video | null>(null);
   useEffect(() => {
     if (!meta?.videos?.length) return;
-    const resume = progress?.videoId && meta.videos.find((v) => v.id === progress.videoId);
+    // ?video= (from Continue watching or a notification) wins, then where they left off.
+    const asked = params.get('video') && meta.videos.find((v) => v.id === params.get('video'));
+    const resume = asked || (progress?.videoId && meta.videos.find((v) => v.id === progress.videoId));
     const firstAired = meta.videos.find((v) => (v.season ?? 0) > 0) ?? meta.videos[0];
     const pick = resume || firstAired;
     setSeason(pick.season ?? 0);
@@ -57,6 +61,14 @@ export default function Detail() {
   }, [meta?.id]);
 
   const isSeries = type === 'series' || (meta?.videos?.length ?? 0) > 1;
+  const watchItem = profile?.watchlist.find((w) => w.id === (meta?.id ?? id));
+  const freshIds = useMemo(() => (meta && isSeries ? newEpisodeIds(meta, progress, watchItem?.addedAt) : new Set<string>()), [meta, isSeries, progress, watchItem?.addedAt]);
+  // Opening the show counts as seeing its "new episode" notification.
+  const markRead = useEpisodes((s) => s.markRead);
+  useEffect(() => {
+    if (!profile || !meta) return;
+    for (const n of useEpisodes.getState().notifications[profile.id] ?? []) if (n.seriesId === meta.id && !n.read) markRead(profile.id, n.id);
+  }, [profile, meta, markRead]);
   const streamId = isSeries ? video?.id : meta?.id ?? id;
 
   const [streams, setStreams] = useState<SourcedStream[]>([]);
@@ -99,6 +111,8 @@ export default function Detail() {
   const [trailer, setTrailer] = useState<string | null>(null);
   const [showStreams, setShowStreams] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => setLogoFailed(false), [meta?.logo]);
 
   const goEpisode = (dir: 1 | -1) => {
     if (!meta?.videos?.length || !video) return;
@@ -141,7 +155,7 @@ export default function Detail() {
             <div className="flex gap-6">
               {meta.poster && <img src={meta.poster} alt="" className={`hidden shrink-0 rounded-2xl shadow-2xl ring-1 ring-white/10 sm:block ${meta.posterShape === 'square' ? 'h-40 w-40 bg-white/5 object-contain p-4' : 'w-44 lg:w-52'}`} />}
               <div className="min-w-0 self-end">
-                {meta.logo && !isLive ? <img src={meta.logo} alt={meta.name} className="mb-4 max-h-28 max-w-[80%] object-contain object-left drop-shadow-lg" />
+                {meta.logo && !isLive && !logoFailed ? <img src={meta.logo} alt={meta.name} onError={() => setLogoFailed(true)} className="mb-4 max-h-28 max-w-[80%] object-contain object-left drop-shadow-lg" />
                   : <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">{meta.name}</h1>}
                 {!isLive && <div className="mt-1"><RatingsRow meta={meta} ratings={ratings} addonId={addonId} /></div>}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-300">
@@ -241,7 +255,7 @@ export default function Detail() {
                             )}
                           </div>
                           <div className="min-w-0 py-1">
-                            <p className="truncate text-sm font-semibold"><span className="text-ink-400">{v.episode}.</span> {v.title}</p>
+                            <p className="truncate text-sm font-semibold">{freshIds.has(v.id) && <span className="mr-1.5 rounded bg-moto-600 px-1.5 py-0.5 align-middle text-[10px] font-bold">NEW</span>}<span className="text-ink-400">{v.episode}.</span> {v.title}</p>
                             <p className={`text-xs ${upcoming ? 'font-semibold text-moto-400' : 'text-ink-400'}`}>{upcoming ? `Airs ${fmtDate(v.released)}` : fmtDate(v.released)}</p>
                             {v.overview && <p className="mt-1 line-clamp-2 text-xs text-ink-400">{v.overview}</p>}
                           </div>

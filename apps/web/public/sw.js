@@ -18,3 +18,14 @@ self.addEventListener('fetch', (e) => {
     return res;
   })));
 });
+
+// "New episode" notifications: tapping one opens (or focuses) Moto on that episode.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const win = list.find((c) => c.url.startsWith(self.registration.scope));
+    if (win) return win.focus().then((w) => w && w.navigate ? w.navigate(url) : undefined);
+    return self.clients.openWindow(url);
+  }));
+});

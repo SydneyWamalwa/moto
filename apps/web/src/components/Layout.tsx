@@ -5,6 +5,8 @@ import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
 import { Avatar } from './Avatar';
 import { ReplayIcon } from './BrandIcons';
+import { NotificationBell } from './NotificationBell';
+import { useEpisodeWatcher } from '../hooks/useEpisodeWatcher';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useShortcutsHelp } from './ShortcutsHelp';
 
@@ -39,6 +41,7 @@ export function Layout() {
   }, []);
   useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
 
+  useEpisodeWatcher();
   const openHelp = useShortcutsHelp((s) => s.set);
   const go = (to: string) => () => nav(to);
   useShortcuts({
@@ -91,6 +94,7 @@ export function Layout() {
               onKeyDown={(e) => { if (e.key === 'Escape') (e.target as HTMLInputElement).blur(); }}
               className="input rounded-full bg-white/5 pl-10 backdrop-blur" />
           </form>
+          <span className="lg:ml-auto"><NotificationBell /></span>
           <NavLink to="/addons" className="btn-icon hidden sm:inline-flex lg:hidden" title="Addons"><Puzzle className="h-5 w-5" /></NavLink>
           {profile && <button onClick={() => nav('/profiles')} className="shrink-0 lg:hidden"><Avatar profile={profile} size={34} /></button>}
         </div>

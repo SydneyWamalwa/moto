@@ -15,6 +15,9 @@ export interface Progress extends LibraryItem {
   position: number;
   duration: number;
   updatedAt: number;
+  /** Series: the episode after `videoId`, so "Continue watching" can move on once an episode is finished */
+  nextVideoId?: string;
+  nextEpisodeLabel?: string;
 }
 
 /** One title watched on one day. Powers Replay (monthly + yearly recaps). */

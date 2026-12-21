@@ -244,6 +244,7 @@ export default function Player() {
   }, [source, offset, stats?.canRemux]);
 
   // ---------- save progress ----------
+  const nextVideoRef = useRef<{ id: string; season?: number; episode?: number; title?: string }>();
   const persist = useCallback(() => {
     const v = videoRef.current;
     if (!session || !progressId || isLive || !v || !duration || time < 5) return;
@@ -252,6 +253,8 @@ export default function Player() {
       id: progressId, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background, releaseInfo: meta.releaseInfo, addonId,
       videoId: video?.id, episodeLabel: video ? `S${video.season} E${video.episode} · ${video.title}` : undefined,
       position: time, duration,
+      nextVideoId: nextVideoRef.current?.id,
+      nextEpisodeLabel: nextVideoRef.current ? `S${nextVideoRef.current.season} E${nextVideoRef.current.episode}${nextVideoRef.current.title ? ` · ${nextVideoRef.current.title}` : ''}` : undefined,
     });
   }, [session, progressId, isLive, duration, time, saveProgress]);
   const persistRef = useRef(persist);
@@ -443,12 +446,15 @@ export default function Player() {
   useEffect(() => { const v = videoRef.current; if (v) v.playbackRate = speed; }, [source, speed]);
 
   // ---------- next episode ----------
+  // (nextVideoRef lets progress saving, defined earlier, know what comes next.)
   const nextVideo = useMemo(() => {
     const vids = session?.meta.videos ?? [];
     const i = vids.findIndex((x) => x.id === session?.video?.id);
     const n = i >= 0 ? vids[i + 1] : undefined;
     return n && (!n.released || new Date(n.released).getTime() < Date.now()) ? n : undefined;
   }, [session]);
+
+  nextVideoRef.current = nextVideo;
 
   const playNext = useCallback(async (manual = false) => {
     if (!session || !nextVideo || !profile || (!manual && !profile.prefs.autoplayNext)) return;
