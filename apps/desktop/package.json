@@ -6,7 +6,7 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --publish never"
+    "dist": "node stage.mjs"
   },
   "dependencies": {
     "@moto/server": "0.1.0"
@@ -39,7 +39,8 @@
       "target": "dmg"
     },
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     },
     "linux": {
       "target": [
@@ -51,10 +52,13 @@
     "asarUnpack": [
       "node_modules/ffmpeg-static/**",
       "node_modules/@ffprobe-installer/**"
-    ]
+    ],
+    "electronVersion": "37.10.3",
+    "npmRebuild": false
   },
   "optionalDependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "ffmpeg-static": "^5.3.0"
-  }
+  },
+  "author": "Moto"
 }
