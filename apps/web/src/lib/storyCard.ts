@@ -1,3 +1,4 @@
+import { REPLAY_PATHS } from '../components/BrandIcons';
 import { serverUrl } from './server';
 import { fmtMinutes, type ReplayStats } from './replay';
 
@@ -151,6 +152,17 @@ export async function renderNowWatching(d: NowWatchingCard): Promise<Blob> {
   return toBlob(c);
 }
 
+/** The Replay logo (same shapes as components/BrandIcons) drawn in white. */
+function drawReplayMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = '#fff'; ctx.fillStyle = '#fff'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.2; ctx.stroke(new Path2D(REPLAY_PATHS.ring));
+  ctx.lineWidth = 0.8; const arrow = new Path2D(REPLAY_PATHS.arrow); ctx.fill(arrow); ctx.stroke(arrow);
+  ctx.fill(new Path2D(REPLAY_PATHS.play));
+  ctx.restore();
+}
+
 export async function renderReplayCard(s: ReplayStats, profileName?: string): Promise<Blob> {
   await fontsReady();
   const [c, ctx] = canvas();
@@ -168,6 +180,7 @@ export async function renderReplayCard(s: ReplayStats, profileName?: string): Pr
 
   ctx.fillStyle = '#fff';
   brand(ctx);
+  drawReplayMark(ctx, W - 80 - 120, 70, 120);
   ctx.font = `700 40px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.8)';
   ctx.fillText(`${profileName ? `${profileName}’s ` : 'My '}${s.isYear ? 'year' : 'month'} on Moto`, 80, 270);
   ctx.font = `800 104px ${DISPLAY}`; ctx.fillStyle = '#fff';

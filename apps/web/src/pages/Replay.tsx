@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ChevronRight, Clock, Flame, Pause, Play, Share2, Sparkles, Tv, X, UserRound, CalendarDays } from 'lucide-react';
+import { ChevronRight, Clock, Flame, Pause, Play, Share2, Tv, X, UserRound, CalendarDays } from 'lucide-react';
+import { ReplayIcon, ReplayLogo } from '../components/BrandIcons';
 import { useActiveProfile } from '../store/profiles';
 import { availablePeriods, computeReplay, fmtHour, fmtMinutes, periodLabel, type ReplayStats, type RankedTitle } from '../lib/replay';
 import { renderReplayCard } from '../lib/storyCard';
@@ -21,7 +22,7 @@ export function ReplayIndex() {
 
   if (!months.length) {
     return (
-      <EmptyState icon={Sparkles} title="Your Replay starts now" action={<Link to="/" className="btn-primary">Start watching</Link>}>
+      <EmptyState icon={ReplayIcon} title="Your Replay starts now" action={<Link to="/" className="btn-primary">Start watching</Link>}>
         Watch movies, shows and live TV, and Moto will build a recap of your top titles, actors and genres every month, plus a big one at the end of the year.
       </EmptyState>
     );
@@ -29,7 +30,7 @@ export function ReplayIndex() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-2 sm:px-6 lg:px-8">
-      <h1 className="flex items-center gap-3 font-display text-3xl font-extrabold tracking-tight"><Sparkles className="h-7 w-7 text-moto-500" />Replay</h1>
+      <h1 className="flex items-center gap-3 font-display text-3xl font-extrabold tracking-tight"><ReplayLogo size={34} />Replay</h1>
       <p className="mb-8 mt-1 text-sm text-ink-400">Your top shows, movies and stars, recapped every month and every year.</p>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -114,7 +115,7 @@ export default function ReplayStory() {
 
   if (!profile) return null;
   if (!stats.minutes) {
-    return <div className="grid h-screen place-items-center bg-ink-950 p-6"><EmptyState icon={Sparkles} title={`Nothing watched in ${stats.label}`} action={<Link to="/replay" className="btn-primary">Back to Replay</Link>} /></div>;
+    return <div className="grid h-screen place-items-center bg-ink-950 p-6"><EmptyState icon={ReplayIcon} title={`Nothing watched in ${stats.label}`} action={<Link to="/replay" className="btn-primary">Back to Replay</Link>} /></div>;
   }
 
   const slide = slides[i];
@@ -217,7 +218,7 @@ function buildSlides(s: ReplayStats): Slide[] {
   slides.push({
     bg: 'bg-gradient-to-br from-moto-500 via-moto-700 to-ink-950',
     body: (<>
-      <Sparkles className="mb-6 h-12 w-12 animate-fadeUp" />
+      <ReplayIcon className="mb-6 h-14 w-14 animate-fadeUp" />
       <Kicker>{s.isYear ? 'Your year on Moto' : 'Your month on Moto'}</Kicker>
       <Big className="mt-3 text-5xl sm:text-6xl">{s.label}<br />Replay</Big>
       <p className="mt-6 animate-fadeUp text-lg text-white/85 [animation-delay:.3s]">Let’s look back at everything you watched.</p>

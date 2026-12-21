@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { Sparkles, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
+import { ReplayIcon } from './BrandIcons';
 import { useActiveProfile } from '../store/profiles';
 import { featuredReplay, periodLabel } from '../lib/replay';
 
@@ -13,7 +14,7 @@ export function ReplayBanner() {
     <div className="px-4 sm:px-6 lg:px-8">
       <Link to={`/replay/${period}`} className="group relative flex items-center gap-4 overflow-hidden rounded-3xl bg-gradient-to-r from-moto-500 via-moto-700 to-fuchsia-800 p-5 shadow-glow transition hover:-translate-y-0.5 sm:p-6">
         <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/20"><Sparkles className="h-7 w-7" /></span>
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/20"><ReplayIcon className="h-8 w-8" /></span>
         <div className="relative min-w-0 flex-1">
           <p className="text-xs font-bold uppercase tracking-widest text-white/80">{year ? 'Your year in review' : 'Monthly recap'}</p>
           <p className="font-display text-xl font-extrabold sm:text-2xl">Your {periodLabel(period)} Replay is here</p>

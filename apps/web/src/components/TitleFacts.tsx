@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, Trophy } from 'lucide-react';
+import { Laurel, Statuette } from './BrandIcons';
 import { useAsync } from '../hooks/useAsync';
 import { serverUrl } from '../lib/server';
 import type { Meta } from '../lib/types';
@@ -78,26 +78,36 @@ export function RatingsRow({ meta, ratings, addonId }: { meta: Meta; ratings?: R
 export function AwardsCard({ ratings }: { ratings?: Ratings | null }) {
   const a = ratings?.awards;
   if (!a) return null;
-  const chips: { label: string; gold?: boolean }[] = [];
-  if (a.oscarsWon) chips.push({ label: `Won ${a.oscarsWon} Oscar${a.oscarsWon > 1 ? 's' : ''}`, gold: true });
-  if (a.oscarsNominated) chips.push({ label: `${a.oscarsNominated} Oscar nomination${a.oscarsNominated > 1 ? 's' : ''}` });
-  if (a.emmysWon) chips.push({ label: `Won ${a.emmysWon} Emmy${a.emmysWon > 1 ? 's' : ''}`, gold: true });
-  if (a.emmysNominated) chips.push({ label: `${a.emmysNominated} Emmy nomination${a.emmysNominated > 1 ? 's' : ''}` });
-  if (a.goldenGlobesWon) chips.push({ label: `Won ${a.goldenGlobesWon} Golden Globe${a.goldenGlobesWon > 1 ? 's' : ''}`, gold: true });
-  if (a.wins) chips.push({ label: `${a.wins} win${a.wins > 1 ? 's' : ''}` });
-  if (a.nominations) chips.push({ label: `${a.nominations} nomination${a.nominations > 1 ? 's' : ''}` });
-  const won = a.oscarsWon || a.emmysWon || a.goldenGlobesWon || a.wins;
+  type Chip = { label: string; kind: 'major-win' | 'win' | 'nom' };
+  const chips: Chip[] = [];
+  const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  if (a.oscarsWon) chips.push({ label: `Won ${plural(a.oscarsWon, 'Oscar')}`, kind: 'major-win' });
+  if (a.oscarsNominated) chips.push({ label: `${plural(a.oscarsNominated, 'Oscar nomination')}`, kind: 'nom' });
+  if (a.emmysWon) chips.push({ label: `Won ${plural(a.emmysWon, 'Emmy')}`, kind: 'major-win' });
+  if (a.emmysNominated) chips.push({ label: `${plural(a.emmysNominated, 'Emmy nomination')}`, kind: 'nom' });
+  if (a.goldenGlobesWon) chips.push({ label: `Won ${plural(a.goldenGlobesWon, 'Golden Globe')}`, kind: 'major-win' });
+  if (a.wins) chips.push({ label: plural(a.wins, 'win'), kind: 'win' });
+  if (a.nominations) chips.push({ label: plural(a.nominations, 'nomination'), kind: 'nom' });
+  const won = chips.some((c) => c.kind !== 'nom');
+  const headline = a.oscarsWon || a.emmysWon || a.goldenGlobesWon;
   return (
-    <section className="mt-6 max-w-3xl rounded-2xl border border-amber-400/20 bg-gradient-to-r from-amber-500/10 to-transparent p-4">
-      <h3 className="mb-2 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-amber-300">
-        {won ? <Trophy className="h-4 w-4" /> : <Award className="h-4 w-4" />}{won ? 'Awards' : 'Nominations'}
-      </h3>
-      <div className="flex flex-wrap gap-2">
-        {chips.map((c) => (
-          <span key={c.label} className={`rounded-full px-3 py-1 text-xs font-semibold ${c.gold ? 'bg-amber-400 text-black' : 'bg-white/10 text-ink-300'}`}>{c.label}</span>
-        ))}
+    <section className="relative mt-6 max-w-3xl overflow-hidden rounded-2xl border border-amber-300/20 bg-gradient-to-r from-amber-400/10 via-moto-600/5 to-transparent p-4 sm:p-5">
+      <div className="flex items-start gap-4">
+        <div className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl ${won ? 'bg-amber-400/15' : 'bg-white/5'}`}>
+          {headline ? <Statuette size={40} /> : <Laurel won={won} size={38} />}
+        </div>
+        <div className="min-w-0">
+          <h3 className={`mb-2 text-sm font-bold uppercase tracking-wider ${won ? 'text-amber-300' : 'text-ink-300'}`}>{won ? 'Awards' : 'Nominations'}</h3>
+          <div className="flex flex-wrap gap-2">
+            {chips.map((c) => (
+              <span key={c.label} className={`inline-flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-3 text-xs font-semibold ${c.kind === 'major-win' ? 'bg-amber-400/15 text-amber-200 ring-1 ring-amber-300/50' : c.kind === 'win' ? 'bg-amber-400/15 text-amber-200' : 'bg-white/10 text-ink-300'}`}>
+                {c.kind === 'major-win' ? <Statuette size={16} /> : <Laurel won={c.kind === 'win'} size={16} />}{c.label}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-ink-400">{a.text}</p>
+        </div>
       </div>
-      <p className="mt-2 text-xs text-ink-400">{a.text}</p>
     </section>
   );
 }

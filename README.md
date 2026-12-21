@@ -36,12 +36,25 @@ Moto is an open, addon-powered streaming app. It aggregates catalogs from every 
 | 🎚️ **Quality choice** | Pick from 4K, 1080p, 720p or 480p. Streams are grouped and filterable by quality, Moto picks the closest match to your preference, and HLS lets you switch quality in the player. There's also a data-saver mode. |
 | 📱 **Responsive** | Sidebar on desktop, bottom tabs on phones. It installs as a PWA, and native shells exist for mobile and desktop. |
 
+## Try it free in the cloud
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SydneyWamalwa/moto)
+
+1. Click the button, then sign in to Render with GitHub. No card is needed for the free plan.
+2. When it asks for **TRAKT_CLIENT_ID**, paste your Trakt Client ID. To get one, sign up at trakt.tv, open <https://trakt.tv/oauth/applications/new>, enter the name *Moto* and the redirect URI `urn:ietf:wg:oauth:2.0:oob`, save, and copy the **Client ID**. **OMDB_API_KEY** is optional.
+3. Click **Apply**. After a few minutes you get a link like `https://moto-xxxx.onrender.com`. Share it with friends: it works in any browser, and on phones you can choose *Add to Home Screen*.
+
+Things to know about the free plan:
+* The server sleeps after 15 minutes without visitors, so the first visit after that takes about a minute to wake it.
+* The disk is temporary, so **Friends accounts reset whenever the server restarts or redeploys**. Watchlists, profiles and Replay are kept on each person's device, so those stay.
+* Bandwidth is limited, and free hosts may restrict peer-to-peer traffic. For heavy torrent streaming, use the desktop app, which runs the streaming server on your own computer.
+
 ## Quick start
 
 ```bash
 git clone https://github.com/SydneyWamalwa/moto.git
 cd moto
-cp .env.example .env          # add a free TMDB key for the Discover catalogs
+cp .env.example .env          # add a free Trakt Client ID for the Discover catalogs
 npm install
 npm run build
 npm start                      # → http://localhost:11470
@@ -53,8 +66,8 @@ For development with hot reload:
 npm run dev                    # server on :11470, web UI on :5173
 ```
 
-> **TMDB key**: get one free at <https://www.themoviedb.org/settings/api> and set `TMDB_API_KEY` in `.env`.
-> Without it Moto still works through Cinemeta (installed by default), but the platform and Africa catalogs and the "where to watch" info are turned off.
+> **Catalog key**: set `TRAKT_CLIENT_ID` in `.env`. It's free and you get it instantly (see above). If you ever get a TMDB key, set `TMDB_API_KEY` too and Moto will use TMDB instead.
+> Without either key Moto still works through Cinemeta (installed by default), but the platform and Africa rows are turned off.
 
 > **OMDb key (optional)**: for IMDb, Rotten Tomatoes and Metacritic scores and awards, get a free key at <https://www.omdbapi.com/apikey.aspx> and set `OMDB_API_KEY`.
 > **Friends**: Moto Social is built into the server and stores accounts in SQLite (`SOCIAL_DB`, Node 22.5+). For friends on different devices to find each other, everyone points at the same hosted server (Settings → Friends server). Set `SOCIAL=off` to disable it.
@@ -68,7 +81,7 @@ Optional: install **ffmpeg** so MKV, AVI and HEVC torrents play in the browser.
 | **Web** | `npm start`, then open `http://<host>:11470`. Installable as a PWA. |
 | **Desktop** (Win/macOS/Linux) | `npm run desktop`. To build installers: `npm run dist -w apps/desktop`. The desktop app runs the streaming server for you and shares it on your Wi-Fi. |
 | **Android / iOS** | `npm run mobile:sync`, then `npm run android -w apps/mobile` or `npm run ios -w apps/mobile`. You need Android Studio or Xcode. |
-| **Self-hosted server** | `docker build -t moto . && docker run -p 11470:11470 -e TMDB_API_KEY=… moto` |
+| **Self-hosted server** | `docker build -t moto . && docker run -p 11470:11470 -e TRAKT_CLIENT_ID=… moto` |
 
 On phones, open **Settings → Streaming server** and enter the address of a computer running Moto (e.g. `http://192.168.1.20:11470`) or of your self-hosted server. Live TV and direct streams work without a server.
 
@@ -92,7 +105,7 @@ docs/
 
 | Addon | What it does |
 |---|---|
-| **Moto Discover** | TMDB-powered catalogs: Trending, Popular, Top rated, Coming soon, **Made in Africa**, and **On streaming platforms** by provider and region. It also supplies full metadata: cast, trailers, seasons, episodes with air dates, and "available on". |
+| **Moto Discover** | Catalogs from Trakt (or TMDB if you set a key): Trending, Popular, Top rated, Coming soon, **Made in Africa**, and **On streaming platforms** by provider and region. It also supplies full metadata: cast, trailers, seasons, episodes with air dates, and "available on". |
 | **Moto Live** | Free-to-air channels from the community [iptv-org](https://github.com/iptv-org/iptv) index, browsable by country (Africa / UK / USA / Global) and category. |
 | **Moto Open Cinema** | Legally free films: the Blender open movies over BitTorrent, and public-domain classics from the Internet Archive. |
 
@@ -100,7 +113,7 @@ See **[docs/ADDONS.md](docs/ADDONS.md)** to build and publish your own addon.
 
 ## Legal
 
-Moto is a media player and addon host. Like a web browser or a BitTorrent client, it doesn't host or index any content itself. The official addons only use legal sources: TMDB metadata, publicly available free-to-air streams, Creative Commons and public-domain films. Community addons are made by third parties. You're responsible for making sure the content you stream through them is legal where you live.
+Moto is a media player and addon host. Like a web browser or a BitTorrent client, it doesn't host or index any content itself. The official addons only use legal sources: Trakt or TMDB metadata, publicly available free-to-air streams, Creative Commons and public-domain films. Community addons are made by third parties. You're responsible for making sure the content you stream through them is legal where you live.
 
 ## License
 

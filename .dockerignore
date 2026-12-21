@@ -3,3 +3,7 @@ node_modules
 **/dist
 .env
 apps/desktop/out
+.git
+.shots
+apps/server/data
+.moto-cache

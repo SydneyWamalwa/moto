@@ -1,9 +1,10 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Sparkles, Menu, HeartHandshake, Keyboard } from 'lucide-react';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Menu, HeartHandshake, Keyboard } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
 import { Avatar } from './Avatar';
+import { ReplayIcon } from './BrandIcons';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { useShortcutsHelp } from './ShortcutsHelp';
 
@@ -15,7 +16,7 @@ const NAV = [
   { to: '/people', label: 'People', icon: Users },
   { to: '/library', label: 'Library', icon: Library },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/replay', label: 'Replay', icon: Sparkles },
+  { to: '/replay', label: 'Replay', icon: ReplayIcon },
   { to: '/addons', label: 'Addons', icon: Puzzle },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];

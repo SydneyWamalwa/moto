@@ -1,0 +1,24 @@
+# One-click free hosting on Render: https://render.com/deploy?repo=https://github.com/SydneyWamalwa/moto
+# Serves the web app, the streaming server, the official addons and Moto Social from one URL.
+services:
+  - type: web
+    name: moto
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Free and instant: https://trakt.tv/oauth/applications/new → copy the "Client ID"
+      - key: TRAKT_CLIENT_ID
+        sync: false
+      # Optional, free by email: https://www.omdbapi.com/apikey.aspx (IMDb, Rotten Tomatoes, awards)
+      - key: OMDB_API_KEY
+        sync: false
+      - key: TMDB_REGION
+        value: KE
+      # Free instances have a small, temporary disk
+      - key: CACHE_MAX_GB
+        value: "1"
+      - key: SOCIAL_DB
+        value: /data/social.db
