@@ -1,12 +1,20 @@
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import type { DatabaseSync as DB } from 'node:sqlite';
+import { dirname, resolve } from 'node:path';
+import { createClient, type Client, type InValue } from '@libsql/client';
 
-export type { DB };
+/**
+ * Database for Moto Social. One small async interface over libSQL, which is SQLite either
+ *  - in a local file (desktop app, self-hosting), or
+ *  - in the cloud on Turso (free plan), so accounts survive restarts on hosts like Render's free plan.
+ */
+export interface DB {
+  get<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T | undefined>;
+  all<T = Record<string, unknown>>(sql: string, ...args: InValue[]): Promise<T[]>;
+  run(sql: string, ...args: InValue[]): Promise<{ lastInsertRowid: number; changes: number }>;
+  readonly remote: boolean;
+}
 
 const SCHEMA = `
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -65,16 +73,41 @@ CREATE TABLE IF NOT EXISTS now_playing (
 );
 `;
 
-/** Opens the social database. Returns null where node:sqlite is unavailable (older runtimes). */
-export async function openDb(file: string): Promise<DB | null> {
+function wrap(client: Client, remote: boolean): DB {
+  const exec = (sql: string, args: InValue[]) => client.execute({ sql, args });
+  const rows = <T>(rs: Awaited<ReturnType<typeof exec>>) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])) as T);
+  return {
+    remote,
+    async get(sql, ...args) { return rows<any>(await exec(sql, args))[0]; },
+    async all(sql, ...args) { return rows<any>(await exec(sql, args)); },
+    async run(sql, ...args) {
+      const rs = await exec(sql, args);
+      return { lastInsertRowid: Number(rs.lastInsertRowid ?? 0), changes: rs.rowsAffected };
+    },
+  };
+}
+
+/**
+ * Opens the social database: Turso when `url` is a libsql:// (or https://) URL, otherwise a local file.
+ * Returns null if it can't be opened, which turns Moto Social off instead of crashing the server.
+ */
+export async function openDb(target: { url?: string; authToken?: string; file: string }): Promise<DB | null> {
+  const remote = Boolean(target.url && /^(libsql|https?|wss?):/i.test(target.url));
   try {
-    const { DatabaseSync } = await import('node:sqlite');
-    if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-    const db = new DatabaseSync(file);
-    db.exec(SCHEMA);
-    return db;
+    let client: Client;
+    if (remote) {
+      client = createClient({ url: target.url!, authToken: target.authToken || undefined });
+    } else {
+      const file = resolve(target.file);
+      mkdirSync(dirname(file), { recursive: true });
+      client = createClient({ url: `file:${file}` });
+      await client.execute('PRAGMA journal_mode = WAL');
+    }
+    await client.executeMultiple(SCHEMA);
+    console.log(`  ✓  Moto Social database: ${remote ? `Turso (${new URL(target.url!).host})` : target.file}`);
+    return wrap(client, remote);
   } catch (e) {
-    console.warn('[social] disabled: node:sqlite is not available in this runtime.', (e as Error).message);
+    console.warn(`[social] disabled: could not open the ${remote ? 'Turso' : 'local'} database.`, (e as Error).message);
     return null;
   }
 }

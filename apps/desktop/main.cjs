@@ -23,6 +23,7 @@ async function createWindow() {
     minHeight: 600,
     backgroundColor: '#07070a',
     title: 'Moto',
+    icon: path.join(__dirname, 'build', 'icon.png'),
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },

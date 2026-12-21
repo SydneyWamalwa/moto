@@ -1,3 +1,4 @@
+import { FLAME_PATH } from '../components/Logo';
 import { REPLAY_PATHS } from '../components/BrandIcons';
 import { serverUrl } from './server';
 import { fmtMinutes, type ReplayStats } from './replay';
@@ -57,13 +58,16 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
 }
 
 function brand(ctx: CanvasRenderingContext2D, y = 120) {
-  // Placeholder mark: swap for the final logo when it's ready.
-  const g = ctx.createLinearGradient(80, y - 40, 160, y + 40);
-  g.addColorStop(0, '#ff5e6b'); g.addColorStop(1, '#c10418');
+  // The Moto app icon: red gradient tile with the white flame + play mark.
+  const g = ctx.createLinearGradient(80, y - 44, 168, y + 44);
+  g.addColorStop(0, '#ff5a68'); g.addColorStop(0.55, '#e5091f'); g.addColorStop(1, '#a0000f');
   ctx.fillStyle = g;
-  roundRect(ctx, 80, y - 44, 88, 88, 24); ctx.fill();
+  roundRect(ctx, 80, y - 44, 88, 88, 20); ctx.fill();
+  ctx.save();
+  ctx.translate(80 + 88 * 0.17, y - 44 + 88 * 0.17); ctx.scale(88 * 0.66 / 100, 88 * 0.66 / 100);
+  ctx.fillStyle = '#fff'; ctx.fill(new Path2D(FLAME_PATH), 'evenodd');
+  ctx.restore();
   ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.moveTo(112, y - 22); ctx.lineTo(112, y + 22); ctx.lineTo(146, y); ctx.closePath(); ctx.fill();
   ctx.font = `800 64px ${DISPLAY}`;
   ctx.textBaseline = 'middle';
   ctx.fillText('moto', 192, y + 2);

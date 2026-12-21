@@ -12,6 +12,9 @@ export const config = {
   omdbKey: process.env.OMDB_API_KEY ?? '',
   /** SQLite file for Moto Social (accounts, follows, activity). Set SOCIAL=off to disable. */
   socialDb: process.env.SOCIAL_DB ?? './data/social.db',
+  /** Turso database URL (libsql://…) + token: keeps accounts safe on hosts whose disk resets (e.g. Render free). */
+  socialDbUrl: process.env.TURSO_DATABASE_URL ?? '',
+  socialDbToken: process.env.TURSO_AUTH_TOKEN ?? '',
   socialEnabled: (process.env.SOCIAL ?? 'on') !== 'off',
   tmdbRegion: (process.env.TMDB_REGION ?? 'KE').toUpperCase(),
   cacheDir: resolve(process.env.CACHE_DIR ?? './.moto-cache'),

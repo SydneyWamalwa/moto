@@ -1,4 +1,4 @@
-import { forwardRef } from 'react';
+import { forwardRef, useId } from 'react';
 import type { LucideIcon, LucideProps } from 'lucide-react';
 
 /**
@@ -22,16 +22,17 @@ export const ReplayIcon = forwardRef<SVGSVGElement, LucideProps>(({ size = 24, s
 
 /** Full-colour Replay logo in Moto red, for headers and the Replay banner. */
 export function ReplayLogo({ size = 40, className = '' }: { size?: number; className?: string }) {
+  const gid = `moto-replay-${useId().replace(/:/g, '')}`;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} role="img" aria-label="Moto Replay">
       <defs>
-        <linearGradient id="moto-replay-g" x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+        <linearGradient id={gid} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#ff5a68" /><stop offset="1" stopColor="#e5091f" />
         </linearGradient>
       </defs>
-      <path d={REPLAY_PATHS.ring} stroke="url(#moto-replay-g)" strokeWidth={2.4} strokeLinecap="round" />
-      <path d={REPLAY_PATHS.arrow} fill="url(#moto-replay-g)" stroke="url(#moto-replay-g)" strokeWidth={0.8} strokeLinejoin="round" />
-      <path d={REPLAY_PATHS.play} fill="url(#moto-replay-g)" />
+      <path d={REPLAY_PATHS.ring} stroke={`url(#${gid})`} strokeWidth={2.4} strokeLinecap="round" />
+      <path d={REPLAY_PATHS.arrow} fill={`url(#${gid})`} stroke={`url(#${gid})`} strokeWidth={0.8} strokeLinejoin="round" />
+      <path d={REPLAY_PATHS.play} fill={`url(#${gid})`} />
     </svg>
   );
 }
@@ -59,15 +60,16 @@ export function Laurel({ won, size = 18, className = '' }: { won: boolean; size?
 
 /** A stylised gold statuette for headline wins (Oscars, Emmys, Globes). Generic figure, not a replica. */
 export function Statuette({ size = 18, className = '' }: { size?: number; className?: string }) {
+  const gid = `moto-gold-${useId().replace(/:/g, '')}`;
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden>
       <defs>
-        <linearGradient id="moto-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe08a" /><stop offset="0.55" stopColor="#f5c542" /><stop offset="1" stopColor="#b8860b" /></linearGradient>
+        <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe08a" /><stop offset="0.55" stopColor="#f5c542" /><stop offset="1" stopColor="#b8860b" /></linearGradient>
       </defs>
-      <circle cx="12" cy="3.6" r="1.9" fill="url(#moto-gold)" />
-      <path d="M9.6 6.4h4.8l-.5 7.2-.9 4.4h-2l-.9-4.4z" fill="url(#moto-gold)" />
-      <rect x="8.2" y="18.4" width="7.6" height="1.6" rx=".5" fill="url(#moto-gold)" />
-      <rect x="7" y="20.4" width="10" height="2" rx=".6" fill="url(#moto-gold)" />
+      <circle cx="12" cy="3.6" r="1.9" fill={`url(#${gid})`} />
+      <path d="M9.6 6.4h4.8l-.5 7.2-.9 4.4h-2l-.9-4.4z" fill={`url(#${gid})`} />
+      <rect x="8.2" y="18.4" width="7.6" height="1.6" rx=".5" fill={`url(#${gid})`} />
+      <rect x="7" y="20.4" width="10" height="2" rx=".6" fill={`url(#${gid})`} />
     </svg>
   );
 }

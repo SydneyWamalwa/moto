@@ -8,16 +8,45 @@
     "start": "electron .",
     "dist": "electron-builder --publish never"
   },
-  "dependencies": { "@moto/server": "0.1.0" },
-  "devDependencies": { "electron": "^37.2.0", "electron-builder": "^25.1.8" },
+  "dependencies": {
+    "@moto/server": "0.1.0"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^25.1.8"
+  },
   "build": {
     "appId": "app.moto.desktop",
     "productName": "Moto",
-    "directories": { "output": "out" },
-    "files": ["main.cjs", "preload.cjs", "node_modules/**/*"],
-    "extraResources": [{ "from": "../web/dist", "to": "web" }],
-    "mac": { "category": "public.app-category.entertainment", "target": "dmg" },
-    "win": { "target": "nsis" },
-    "linux": { "target": ["AppImage", "deb"], "category": "AudioVideo" }
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "node_modules/**/*",
+      "build/icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "../web/dist",
+        "to": "web"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "target": "dmg"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "AudioVideo"
+    }
   }
 }

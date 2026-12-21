@@ -42,13 +42,10 @@ Moto is an open, addon-powered streaming app. It aggregates catalogs from every 
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/SydneyWamalwa/moto)
 
-1. Click the button, then sign in to Render with GitHub. No card is needed for the free plan.
-2. When it asks for **TRAKT_CLIENT_ID**, paste your Trakt Client ID. To get one, sign up at trakt.tv, open <https://trakt.tv/oauth/applications/new>, enter the name *Moto* and the redirect URI `urn:ietf:wg:oauth:2.0:oob`, save, and copy the **Client ID**. **OMDB_API_KEY** is optional.
-3. Click **Apply**. After a few minutes you get a link like `https://moto-xxxx.onrender.com`. Share it with friends: it works in any browser, and on phones you can choose *Add to Home Screen*.
+You need three free things: a **Trakt Client ID** (catalogs), a **Turso database** (so Friends accounts are never lost) and a **Render** account (hosting). The step-by-step guide is in [docs/HOSTING.md](docs/HOSTING.md).
 
 Things to know about the free plan:
 * The server sleeps after 15 minutes without visitors, so the first visit after that takes about a minute to wake it.
-* The disk is temporary, so **Friends accounts reset whenever the server restarts or redeploys**. Watchlists, profiles and Replay are kept on each person's device, so those stay.
 * Bandwidth is limited, and free hosts may restrict peer-to-peer traffic. For heavy torrent streaming, use the desktop app, which runs the streaming server on your own computer.
 
 ## Quick start

@@ -5,6 +5,8 @@ services:
     name: moto
     runtime: docker
     plan: free
+    # Closest Render region to Africa
+    region: frankfurt
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     autoDeploy: true
@@ -20,5 +22,8 @@ services:
       # Free instances have a small, temporary disk
       - key: CACHE_MAX_GB
         value: "1"
-      - key: SOCIAL_DB
-        value: /data/social.db
+      # Free Turso database so Friends accounts survive restarts: https://app.turso.tech
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

@@ -24,7 +24,7 @@ export async function createApp() {
   app.use(compression({ filter: (req, res) => !/^\/api\/(torrent|hls)/.test(req.path) && compression.filter(req, res) }));
   app.use(express.json({ limit: '256kb' }));
 
-  const socialDb = config.socialEnabled ? await openDb(config.socialDb) : null;
+  const socialDb = config.socialEnabled ? await openDb({ url: config.socialDbUrl, authToken: config.socialDbToken, file: config.socialDb }) : null;
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -35,6 +35,7 @@ export async function createApp() {
       catalogs: discoverSource,
       omdb: Boolean(config.omdbKey),
       social: Boolean(socialDb),
+      socialStorage: socialDb ? (socialDb.remote ? 'cloud' : 'local') : null,
       region: config.tmdbRegion,
       addons: Object.keys(officialAddons).map((slug) => ({ slug, path: `/addons/${slug}/manifest.json`, name: officialAddons[slug].manifest.name })),
     });
