@@ -40,29 +40,43 @@ export const liveManifest: Manifest = {
  * Stations that don't broadcast live on YouTube (KTN Home, Y254, Heritage, Ebru, Switch, Kiss,
  * KTN Burudani, Look, Spark) are left out: there is no public live stream to play.
  */
-const KENYA_YOUTUBE: { id: string; name: string; youtube: string; categories: string[] }[] = [
+const KENYA_YOUTUBE: { id: string; name: string; youtube: string; categories: string[]; video?: string }[] = [
+  // `video`: the channel's long-running 24/7 live video, used when YouTube won't answer the live
+  // check (it often treats cloud servers as bots). Update it if a channel starts a new 24/7 stream.
   { id: 'CitizenTV.ke', name: 'Citizen TV', youtube: 'channel/UChBQgieUidXV1CmDxSdRm3g', categories: ['general', 'news'] },
-  { id: 'NTVKenya.ke', name: 'NTV Kenya', youtube: 'channel/UCqBJ47FjJcl61fmSbcadAVg', categories: ['general', 'news'] },
-  { id: 'KTNNews.ke', name: 'KTN News', youtube: 'channel/UCKVsdeoHExltrWMuK0hOWmg', categories: ['news'] },
-  { id: 'K24.ke', name: 'K24 TV', youtube: 'channel/UCt3SE-Mvs3WwP7UW-PiFdqQ', categories: ['general', 'news'] },
-  { id: 'TV47Kenya.ke', name: 'TV47', youtube: 'channel/UC_zA9UIWE1fB-jfFk_DBSYw', categories: ['general', 'news'] },
+  { id: 'NTVKenya.ke', name: 'NTV Kenya', youtube: 'channel/UCqBJ47FjJcl61fmSbcadAVg', categories: ['general', 'news'], video: '7e7oWCy-U8U' },
+  { id: 'KTNNews.ke', name: 'KTN News', youtube: 'channel/UCKVsdeoHExltrWMuK0hOWmg', categories: ['news'], video: '8ptxgAEhUFM' },
+  { id: 'K24.ke', name: 'K24 TV', youtube: 'channel/UCt3SE-Mvs3WwP7UW-PiFdqQ', categories: ['general', 'news'], video: 'EEaLEQkPYAk' },
+  { id: 'TV47Kenya.ke', name: 'TV47', youtube: 'channel/UC_zA9UIWE1fB-jfFk_DBSYw', categories: ['general', 'news'], video: 'VU2F9OwiVpM' },
   { id: 'KBCChannel1.ke', name: 'KBC Channel 1', youtube: 'channel/UCypNjM5hP1qcUqQZe57jNfg', categories: ['general', 'news'] },
 ];
 const YOUTUBE_BY_CHANNEL = new Map(KENYA_YOUTUBE.map((k) => [k.id, k]));
+const YT_HEADERS = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en', Cookie: 'SOCS=CAI; CONSENT=YES+1' };
 
-/** The video id of a YouTube channel's current live broadcast, or null when it isn't live or can't be embedded. */
+/** Does this video still exist and allow embedding? (oEmbed answers cloud servers too.) */
+async function embeddable(videoId: string): Promise<boolean> {
+  const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}`, { signal: AbortSignal.timeout(8000) });
+  await r.body?.cancel();
+  return r.ok;
+}
+
+/**
+ * The video id of a YouTube channel's current live broadcast, or null when it's off air.
+ * If YouTube won't say (bot check from a cloud server), fall back to the channel's 24/7 video.
+ */
 const ytLive = new TTLCache<string | null>(5 * 60_000, 100);
-function youtubeLiveId(path: string): Promise<string | null> {
-  return ytLive.get(path, async () => {
-    const res = await fetch(`https://www.youtube.com/${path}/live`, {
-      // The cookie skips the EU consent page (the server may run in Europe)
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en', Cookie: 'SOCS=CAI; CONSENT=YES+1' },
-      signal: AbortSignal.timeout(10000),
-    });
-    const html = await res.text();
-    const id = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1];
-    if (!id || /LIVE_STREAM_OFFLINE/.test(html) || /"playableInEmbed":false/.test(html)) return null;
-    return id;
+function youtubeLiveId(ch: { youtube: string; video?: string }): Promise<string | null> {
+  return ytLive.get(ch.youtube, async () => {
+    let html = '';
+    try {
+      const res = await fetch(`https://www.youtube.com/${ch.youtube}/live`, { headers: YT_HEADERS, signal: AbortSignal.timeout(10000) });
+      html = await res.text();
+    } catch { /* fall through to the fallback */ }
+    const canonical = html.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? '';
+    const live = canonical.match(/watch\?v=([\w-]{11})/)?.[1];
+    if (live && !/LIVE_STREAM_OFFLINE/.test(html) && !/"playableInEmbed":false/.test(html)) return live;
+    if (live || /\/channel\//.test(canonical)) return null; // YouTube answered: not live right now
+    return ch.video && (await embeddable(ch.video).catch(() => false)) ? ch.video : null;
   }).catch(() => null);
 }
 
@@ -86,7 +100,7 @@ function streamWorks(s: RawStream): Promise<boolean> {
 }
 async function channelWorks(id: string, streams: RawStream[] | undefined): Promise<boolean> {
   const yt = YOUTUBE_BY_CHANNEL.get(id);
-  const checks = [...(streams ?? []).map(streamWorks), ...(yt ? [youtubeLiveId(yt.youtube).then(Boolean)] : [])];
+  const checks = [...(streams ?? []).map(streamWorks), ...(yt ? [youtubeLiveId(yt).then(Boolean)] : [])];
   if (!checks.length) return false;
   // true as soon as any one works
   return new Promise((resolve) => {
@@ -222,9 +236,9 @@ export const liveAddon = new AddonBuilder(liveManifest)
     // Official YouTube live broadcast first, plus a link to open it on YouTube
     const yt = YOUTUBE_BY_CHANNEL.get(id.replace(/^iptv:/, ''));
     if (yt) {
-      const videoId = await youtubeLiveId(yt.youtube);
+      const videoId = await youtubeLiveId(yt);
       if (videoId) out.unshift({ ytId: videoId, name: 'Moto Live\nYouTube', title: `${yt.name} · live on YouTube`, quality: 'Live' });
-      out.push({ externalUrl: `https://www.youtube.com/${yt.youtube}/live`, name: 'Moto Live\nYouTube', title: videoId ? 'Open on YouTube' : 'Not live right now · open on YouTube' });
+      out.push({ externalUrl: `https://www.youtube.com/${yt.youtube}/live`, name: 'Moto Live\nYouTube', title: videoId ? 'Open on YouTube' : 'Off air right now · open on YouTube' });
     }
     return { streams: out, cacheMaxAge: yt ? 300 : 600 };
   })
