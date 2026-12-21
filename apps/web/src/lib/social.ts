@@ -51,10 +51,13 @@ export const api = {
 };
 
 /** Fire-and-forget playback reporting from the player. */
+/** Files from your device and pasted magnets stay private: they aren't shown to friends. */
+const shareable = (item: SocialItem) => !/^(local|magnet):/.test(item.id);
+
 export const report = {
-  now(item: SocialItem) { if (currentAccount()) social('/now', { method: 'POST', json: item }).catch(() => {}); },
+  now(item: SocialItem) { if (currentAccount() && shareable(item)) social('/now', { method: 'POST', json: item }).catch(() => {}); },
   stop() { if (currentAccount()) social('/now', { method: 'DELETE', keepalive: true }).catch(() => {}); },
-  activity(item: SocialItem, seconds: number) { if (currentAccount() && seconds > 0) social('/activity', { method: 'POST', json: { ...item, seconds }, keepalive: true }).catch(() => {}); },
+  activity(item: SocialItem, seconds: number) { if (currentAccount() && seconds > 0 && shareable(item)) social('/activity', { method: 'POST', json: { ...item, seconds }, keepalive: true }).catch(() => {}); },
 };
 
 export const timeAgo = (ms: number) => {

@@ -3,12 +3,13 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config.js';
 import { PUBLIC_TRACKERS } from './trackers.js';
+import parseTorrent from 'parse-torrent';
 
 const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|avi|mov|ts|wmv|flv|mpg|mpeg)$/i;
 const IDLE_MS = 10 * 60_000; // drop torrents nobody watched for 10 minutes
 const READY_TIMEOUT_MS = 45_000;
 
-export interface AddInput { infoHash?: string; magnet?: string; torrentUrl?: string; sources?: string[] }
+export interface AddInput { infoHash?: string; magnet?: string; torrentUrl?: string; sources?: string[]; /** a .torrent file from the user's device, base64 */ torrentFile?: string }
 
 interface Entry { torrent: Torrent; lastUsed: number; ready: Promise<Torrent> }
 
@@ -29,7 +30,12 @@ class TorrentEngine {
     void mkdir(config.cacheDir, { recursive: true }).then(() => this.evictCache());
   }
 
-  private toId(input: AddInput): string {
+  private toId(input: AddInput): string | Buffer {
+    if (input.torrentFile) {
+      const buf = Buffer.from(input.torrentFile, 'base64');
+      if (!buf.length || buf[0] !== 0x64 /* 'd' — bencoded dictionary */) throw new Error('That is not a .torrent file');
+      return buf;
+    }
     if (input.magnet) return input.magnet;
     if (input.torrentUrl) return input.torrentUrl;
     if (input.infoHash && /^[a-f0-9]{40}$/i.test(input.infoHash)) return `magnet:?xt=urn:btih:${input.infoHash.toLowerCase()}`;
@@ -37,6 +43,12 @@ class TorrentEngine {
   }
 
   async add(input: AddInput): Promise<Torrent> {
+    if (input.torrentFile) {
+      // learn the info hash first, so opening the same .torrent twice reuses it
+      const parsed = await parseTorrent(Buffer.from(input.torrentFile, 'base64')).catch(() => null);
+      if (!parsed?.infoHash) throw new Error('That is not a .torrent file');
+      input = { ...input, infoHash: parsed.infoHash };
+    }
     const key = (input.infoHash ?? input.magnet?.match(/btih:([a-f0-9]{40})/i)?.[1])?.toLowerCase();
     if (key && this.entries.has(key)) return this.touch(key);
 

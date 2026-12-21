@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard, LogOut, Cloud, CloudOff, KeyRound, Trash2 } from 'lucide-react';
+import { CheckCircle2, Loader2, Magnet, Server, XCircle, Play, Users, Keyboard, LogOut, FolderOpen, Cloud, CloudOff, KeyRound, Trash2 } from 'lucide-react';
 import { useAuth } from '../store/auth';
 import { onSyncStatus, signOut, type SyncStatus } from '../lib/sync';
 import { social, SocialError } from '../lib/social';
@@ -10,7 +10,7 @@ import { useSettings } from '../store/settings';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { usePlayback } from '../store/playback';
 import { useAsync } from '../hooks/useAsync';
-import { addMagnet, checkServer, serverUrl } from '../lib/server';
+import { addMagnet, addTorrentFile, checkServer, serverUrl } from '../lib/server';
 import { countryName, flag } from '../lib/geo';
 import { formatBytes } from '../lib/streams';
 import type { Quality } from '../lib/types';
@@ -110,7 +110,7 @@ export default function Settings() {
   );
 }
 
-function MagnetTool() {
+export function MagnetTool() {
   const nav = useNavigate();
   const start = usePlayback((s) => s.start);
   const [magnet, setMagnet] = useState('');
@@ -123,6 +123,21 @@ function MagnetTool() {
     setBusy(true); setErr(''); setResult(null);
     try { setResult(await addMagnet(magnet.trim())); } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
   };
+  const openFile = async (f: File) => {
+    setErr(''); setResult(null);
+    if (/\.torrent$/i.test(f.name) || f.type === 'application/x-bittorrent') {
+      setBusy(true);
+      try {
+        const b64 = await new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => bad(r.error); r.readAsDataURL(f); });
+        setResult(await addTorrentFile(b64));
+      } catch (x) { setErr((x as Error).message); } finally { setBusy(false); }
+      return;
+    }
+    // A video on this device plays straight from disk; nothing is uploaded.
+    const name = f.name.replace(/\.[^.]+$/, '');
+    start({ meta: { id: `local:${f.name}:${f.size}`, type: 'movie', name }, stream: { url: URL.createObjectURL(f), title: f.name, addonName: 'This device', addonId: 'local' }, alternatives: [] });
+    nav('/watch');
+  };
   const play = (index: number, name: string) => {
     if (!result) return;
     const stream = { infoHash: result.infoHash, fileIdx: index, title: name, addonName: 'Magnet link', addonId: 'magnet' };
@@ -131,7 +146,7 @@ function MagnetTool() {
   };
 
   return (
-    <Section title="Play a magnet link" desc="Stream any torrent you have the rights to watch — playback starts in seconds, no full download needed.">
+    <Section title="Play a magnet, .torrent or file" desc="Stream a torrent from a magnet link or .torrent file (playback starts in seconds, no full download), or play a video that's already on this device.">
       <form onSubmit={load} className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Magnet className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
@@ -139,6 +154,10 @@ function MagnetTool() {
         </div>
         <button className="btn-primary" disabled={!magnet.startsWith('magnet:') || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Load'}</button>
       </form>
+      <label className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 p-4 text-sm font-semibold text-ink-300 transition hover:border-moto-500/60 hover:text-white ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+        <FolderOpen className="h-5 w-5 text-moto-400" />Choose a video or .torrent file
+        <input type="file" accept="video/*,.mkv,.avi,.torrent,application/x-bittorrent" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f); }} />
+      </label>
       {err && <p className="mt-3 text-sm text-moto-400">{err}</p>}
       {result && (
         <ul className="mt-4 space-y-2">
@@ -231,5 +250,15 @@ function Toggle({ label, hint, value, onChange }: { label: string; hint?: string
         <span className={`absolute top-1 h-5 w-5 rounded-full bg-white transition-all ${value ? 'left-6' : 'left-1'}`} />
       </button>
     </label>
+  );
+}
+
+/** Menu → Open file: play a magnet, a .torrent or a video from this device. */
+export function OpenPage() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-6 px-4 pt-2 sm:px-6 lg:px-8">
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">Open</h1>
+      <MagnetTool />
+    </div>
   );
 }

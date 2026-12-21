@@ -8,6 +8,7 @@ import { addonRequestHandler } from '@moto/addon-sdk';
 import { config } from './config.js';
 import { discoverSource } from './addons/discover.js';
 import { torrentRouter } from './torrent/routes.js';
+import { stremioRouter } from './stremio.js';
 import { hlsRouter } from './live/hlsProxy.js';
 import { imageRouter } from './util/imageProxy.js';
 import { ratingsRouter } from './ratings/routes.js';
@@ -22,7 +23,7 @@ export async function createApp() {
   app.use(cors({ exposedHeaders: ['Content-Range', 'Content-Length', 'Accept-Ranges'] }));
   // Never compress media: it adds latency and breaks range requests.
   app.use(compression({ filter: (req, res) => !/^\/api\/(torrent|hls)/.test(req.path) && compression.filter(req, res) }));
-  const smallJson = express.json({ limit: '256kb' });
+  const smallJson = express.json({ limit: '2mb' }); // .torrent files can be large-ish
   // synced libraries can be bigger; that route parses its own body
   app.use((req, res, next) => (req.path === '/api/social/data' ? next() : smallJson(req, res, next)));
 
@@ -44,6 +45,7 @@ export async function createApp() {
   });
 
   app.use('/api/torrent', torrentRouter);
+  app.use('/api/stremio', stremioRouter);
   app.use('/api/hls', hlsRouter);
   app.use('/api/img', imageRouter);
   app.use('/api/ratings', ratingsRouter);

@@ -21,6 +21,7 @@ const People = lazy(() => import('./pages/People'));
 const Person = lazy(() => import('./pages/Person'));
 const Friends = lazy(() => import('./pages/Friends'));
 const UserProfile = lazy(() => import('./pages/UserProfile'));
+const OpenPage = lazy(() => import('./pages/Settings').then((m) => ({ default: m.OpenPage })));
 const More = lazy(() => import('./pages/More'));
 const ReplayStory = lazy(() => import('./pages/Replay'));
 const ReplayIndex = lazy(() => import('./pages/Replay').then((m) => ({ default: m.ReplayIndex })));
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="addons" element={<Addons />} />
             <Route path="search" element={<Search />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="open" element={<OpenPage />} />
             <Route path="people" element={<People />} />
             <Route path="person/:id" element={<Person />} />
             <Route path="replay" element={<ReplayIndex />} />

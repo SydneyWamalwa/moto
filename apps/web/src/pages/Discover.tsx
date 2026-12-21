@@ -9,7 +9,7 @@ import { Skeleton } from '../components/Skeleton';
 import { ScrollChips } from '../components/ScrollChips';
 import { countryName, flag } from '../lib/geo';
 
-const TYPES = [{ id: 'movie', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'tv', label: 'Channels' }];
+const BASE_TYPES = [{ id: 'movie', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'tv', label: 'Channels' }];
 const LABEL: Record<string, string> = { genre: 'Genre', provider: 'Platform', country: 'Country', region: 'Region' };
 const optionLabel = (name: string, v: string) => (name === 'country' || name === 'region') && /^[A-Z]{2}$/.test(v) ? `${flag(v)} ${countryName(v)}` : v;
 
@@ -17,6 +17,8 @@ export default function Discover() {
   const { addons, loading: addonsLoading } = useLoadedAddons();
   const [params, setParams] = useSearchParams();
   const type = params.get('type') ?? 'movie';
+  // Anime appears once an anime addon (e.g. Anime Kitsu) is switched on
+  const TYPES = addons.some((a) => a.manifest.catalogs.some((c) => c.type === 'anime')) ? [...BASE_TYPES.slice(0, 2), { id: 'anime', label: 'Anime' }, BASE_TYPES[2]] : BASE_TYPES;
 
   const catalogs = useMemo(() => addons.flatMap((a) => a.manifest.catalogs
     .filter((c) => c.type === type && c.type !== 'person' && c.id !== 'search' && !c.extra?.some((e) => e.isRequired && e.name === 'search'))
@@ -76,12 +78,12 @@ export default function Discover() {
     <div className="px-4 pt-2 sm:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-3xl font-extrabold tracking-tight">Discover</h1>
-        <div className="inline-flex rounded-full bg-white/5 p-1">
+        <div className="inline-flex max-w-full overflow-x-auto rounded-full bg-white/5 p-1 [scrollbar-width:none]">
           {TYPES.map((t) => (
             <button key={t.id} onClick={() => setParams({ type: t.id }, { replace: true })}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${type === t.id ? 'bg-moto-600 text-white' : 'text-ink-300 hover:text-white'}`}>{t.label}</button>
+              className={`shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition ${type === t.id ? 'bg-moto-600 text-white' : 'text-ink-300 hover:text-white'}`}>{t.label}</button>
           ))}
-          <Link to="/people" className="rounded-full px-4 py-1.5 text-sm font-semibold text-ink-300 transition hover:text-white">People</Link>
+          <Link to="/people" className="shrink-0 whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold text-ink-300 transition hover:text-white">People</Link>
         </div>
       </div>
 

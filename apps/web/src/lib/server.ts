@@ -51,6 +51,14 @@ export async function resolveTorrentUrl(torrentFileUrl: string): Promise<{ infoH
   return r.json();
 }
 
+export async function addTorrentFile(torrentFile: string) {
+  const r = await fetch(`${serverUrl()}/api/torrent`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ torrentFile }),
+  });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? 'Could not open that .torrent file');
+  return r.json() as Promise<Awaited<ReturnType<typeof addMagnet>>>;
+}
+
 export async function addMagnet(magnet: string) {
   const r = await fetch(`${serverUrl()}/api/torrent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ magnet }),

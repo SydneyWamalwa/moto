@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Menu, HeartHandshake, Keyboard, X, LogOut } from 'lucide-react';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Menu, HeartHandshake, Keyboard, X, LogOut, FolderOpen } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
@@ -22,6 +22,7 @@ const NAV = [
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/replay', label: 'Replay', icon: ReplayIcon },
   { to: '/addons', label: 'Addons', icon: Puzzle },
+  { to: '/open', label: 'Open file', icon: FolderOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 const MOBILE_NAV = NAV.filter((n) => ['/', '/discover', '/live', '/friends'].includes(n.to));

@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { BadgeCheck, ChevronDown, ChevronUp, Copy, Link2, Loader2, Plus, Puzzle, Trash2, Users } from 'lucide-react';
+import { BadgeCheck, ChevronDown, ChevronUp, Copy, Link2, Loader2, Plus, Puzzle, Trash2, Users, Download } from 'lucide-react';
 import { useAddons, addonKey } from '../store/addons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchManifest, normalizeAddonUrl, transportUrl } from '../lib/addons';
 import { COMMUNITY_ADDONS } from '../lib/community';
+import { ImportStremio } from '../components/ImportStremio';
 import type { Manifest } from '../lib/types';
 
 export default function Addons() {
@@ -13,6 +14,7 @@ export default function Addons() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<'installed' | 'community'>('installed');
+  const [importing, setImporting] = useState(false);
 
   const lookup = async (e?: FormEvent, raw = url) => {
     e?.preventDefault();
@@ -45,6 +47,9 @@ export default function Addons() {
         <button className="btn-primary" disabled={!url.trim() || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}Add addon</button>
       </form>
       {error && <p className="-mt-6 mb-6 text-sm text-moto-400">{error}</p>}
+      {importing ? <ImportStremio onDone={() => { setImporting(false); setTab('installed'); }} /> : (
+        <button onClick={() => setImporting(true)} className="btn-ghost -mt-4 mb-8"><Download className="h-4 w-4" />Import from Stremio</button>
+      )}
       {preview && (
         <div className="card mb-8 border-moto-500/40 p-5 animate-fadeUp">
           <AddonHeader manifest={preview.manifest} />
