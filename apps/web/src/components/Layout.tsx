@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search } from 'lucide-react';
+import { Home, Compass, Tv, Library, CalendarDays, Puzzle, Settings, Search, Users, Sparkles, Menu } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
@@ -9,12 +9,17 @@ const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/discover', label: 'Discover', icon: Compass },
   { to: '/live', label: 'Live TV', icon: Tv },
+  { to: '/people', label: 'People', icon: Users },
   { to: '/library', label: 'Library', icon: Library },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+  { to: '/replay', label: 'Replay', icon: Sparkles },
   { to: '/addons', label: 'Addons', icon: Puzzle },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
-const MOBILE_NAV = NAV.filter((n) => ['/', '/discover', '/live', '/library', '/calendar'].includes(n.to));
+const MOBILE_NAV = [
+  ...NAV.filter((n) => ['/', '/discover', '/live', '/library'].includes(n.to)),
+  { to: '/more', label: 'More', icon: Menu, end: false },
+];
 
 export function Layout() {
   const profile = useActiveProfile();

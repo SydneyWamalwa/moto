@@ -1,4 +1,4 @@
-import { AddonBuilder, type Meta, type MetaPreview, type Manifest, type Video } from '@moto/addon-sdk';
+import { AddonBuilder, type Meta, type MetaPreview, type Manifest, type Video, type Credit } from '@moto/addon-sdk';
 import { config } from '../config.js';
 import { TTLCache, fetchJson } from '../util/cache.js';
 
@@ -30,7 +30,7 @@ const REGIONS = ['KE', 'NG', 'ZA', 'GH', 'EG', 'TZ', 'UG', 'MA', 'RW', 'US', 'GB
 const GENRES = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Science Fiction', 'Thriller', 'War', 'Western'];
 
 const types = ['movie', 'series'] as const;
-const catalogs: Manifest['catalogs'] = types.flatMap((type) => [
+const catalogs: Manifest['catalogs'] = types.flatMap((type): Manifest['catalogs'] => [
   { type, id: 'trending', name: 'Trending this week' },
   { type, id: 'popular', name: 'Popular', extra: [{ name: 'genre', options: GENRES }, { name: 'skip' }] },
   { type, id: 'top_rated', name: 'Top rated', extra: [{ name: 'genre', options: GENRES }, { name: 'skip' }] },
@@ -41,6 +41,9 @@ const catalogs: Manifest['catalogs'] = types.flatMap((type) => [
   },
   { type, id: 'upcoming', name: type === 'movie' ? 'Coming soon' : 'Airing this week' },
   { type, id: 'search', name: 'Search', extra: [{ name: 'search', isRequired: true }] },
+]).concat([
+  { type: 'person', id: 'popular_people', name: 'Popular people', extra: [{ name: 'skip' }] },
+  { type: 'person', id: 'search_people', name: 'People', extra: [{ name: 'search', isRequired: true }, { name: 'skip' }] },
 ]);
 
 export const discoverManifest: Manifest = {
@@ -48,9 +51,9 @@ export const discoverManifest: Manifest = {
   version: '1.0.0',
   name: 'Moto Discover',
   description: 'Trending titles, African cinema and catalogs for Netflix, Showmax, Prime Video, Disney+ and more — by region. Metadata by TMDB.',
-  types: ['movie', 'series'],
-  resources: ['catalog', { name: 'meta', types: ['movie', 'series'], idPrefixes: ['tmdb:', 'tt'] }],
-  idPrefixes: ['tmdb:', 'tt'],
+  types: ['movie', 'series', 'person'],
+  resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tmdb:', 'tt', 'tmdbperson:'] }],
+  idPrefixes: ['tmdb:', 'tt', 'tmdbperson:'],
   catalogs,
   official: true,
 };
@@ -163,6 +166,10 @@ async function meta(type: 'movie' | 'series', rawId: string): Promise<Meta | nul
     released: d.release_date ?? d.first_air_date,
     runtime: d.runtime ? `${d.runtime} min` : d.episode_run_time?.[0] ? `${d.episode_run_time[0]} min` : undefined,
     cast: d.credits?.cast?.slice(0, 12).map((c: Raw) => c.name),
+    castFull: d.credits?.cast?.slice(0, 20).map((c: Raw) => ({
+      id: `tmdbperson:${c.id}`, name: c.name, character: c.character || undefined,
+      photo: c.profile_path ? `${IMG}/w185${c.profile_path}` : undefined,
+    })),
     director: d.credits?.crew?.filter((c: Raw) => c.job === 'Director').map((c: Raw) => c.name),
     trailers: d.videos?.results?.filter((v: Raw) => v.site === 'YouTube' && v.type === 'Trailer').slice(0, 3).map((v: Raw) => ({ source: v.key, type: 'Trailer' as const })),
     providers,
@@ -185,10 +192,73 @@ async function meta(type: 'movie' | 'series', rawId: string): Promise<Meta | nul
   return base;
 }
 
+// ---------- People (actors, actresses, directors) ----------
+
+function personPreview(p: Raw): MetaPreview {
+  const known = (p.known_for as Raw[] | undefined)?.map((k) => k.title ?? k.name).filter(Boolean).slice(0, 3).join(', ');
+  return {
+    id: `tmdbperson:${p.id}`,
+    type: 'person',
+    name: p.name,
+    poster: p.profile_path ? `${IMG}/w342${p.profile_path}` : undefined,
+    releaseInfo: p.known_for_department,
+    description: known ? `Known for ${known}` : undefined,
+  };
+}
+
+async function peopleCatalog(id: string, extra: Record<string, string>) {
+  const page = Math.floor(Number(extra.skip ?? 0) / 20) + 1;
+  const data = id === 'search_people'
+    ? await tmdb('/search/person', { query: extra.search, page })
+    : await tmdb('/person/popular', { page });
+  return { metas: (data.results as Raw[]).filter((p) => !p.adult).map(personPreview), cacheMaxAge: 86400 };
+}
+
+/** Genres that are not really "their work": talk shows, news, award shows. */
+const NOT_WORK = new Set([10767, 10763]);
+
+async function personMeta(id: string): Promise<Meta | null> {
+  const pid = Number(id.replace(/^tmdbperson:/, ''));
+  if (!pid) return null;
+  const d = await tmdb(`/person/${pid}`, { append_to_response: 'combined_credits' });
+  const credits = new Map<string, Credit>();
+  const add = (c: Raw, role: { character?: string; job?: string }) => {
+    if (c.media_type !== 'movie' && c.media_type !== 'tv') return;
+    if ((c.genre_ids as number[] | undefined)?.some((g) => NOT_WORK.has(g))) return;
+    if (/^(self|himself|herself|narrator \(voice\))$/i.test(role.character ?? '')) return;
+    const type = c.media_type === 'movie' ? 'movie' : 'series';
+    const key = `${type}:${c.id}`;
+    const prev = credits.get(key);
+    if (prev) { if (role.job && !prev.job) prev.job = role.job; return; }
+    credits.set(key, { ...preview(c, type), ...role, popularity: c.popularity });
+  };
+  for (const c of d.combined_credits?.cast ?? []) add(c, { character: c.character || undefined });
+  for (const c of d.combined_credits?.crew ?? []) if (['Director', 'Creator', 'Writer'].includes(c.job)) add(c, { job: c.job });
+  const list = [...credits.values()].sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0));
+  return {
+    id: `tmdbperson:${pid}`,
+    type: 'person',
+    name: d.name,
+    poster: d.profile_path ? `${IMG}/h632${d.profile_path}` : undefined,
+    background: list.find((c) => c.background)?.background,
+    description: d.biography || undefined,
+    knownFor: d.known_for_department,
+    birthday: d.birthday ?? undefined,
+    deathday: d.deathday ?? undefined,
+    placeOfBirth: d.place_of_birth ?? undefined,
+    credits: list,
+  };
+}
+
 export const discoverAddon = new AddonBuilder(discoverManifest)
   .catalog(async ({ type, id, extra }) => {
     if (!config.tmdbKey) return { metas: [] };
+    if (type === 'person') return peopleCatalog(id, extra);
     return catalog(type as 'movie' | 'series', id, extra);
   })
-  .meta(async ({ type, id }) => ({ meta: config.tmdbKey ? await meta(type as 'movie' | 'series', id) : null, cacheMaxAge: 3600 }))
+  .meta(async ({ type, id }) => {
+    if (!config.tmdbKey) return { meta: null };
+    if (type === 'person') return { meta: await personMeta(id), cacheMaxAge: 86400 };
+    return { meta: await meta(type as 'movie' | 'series', id), cacheMaxAge: 3600 };
+  })
   .build();

@@ -17,6 +17,23 @@ export interface Progress extends LibraryItem {
   updatedAt: number;
 }
 
+/** One title watched on one day. Powers Replay (monthly + yearly recaps). */
+export interface WatchEntry {
+  date: string; // YYYY-MM-DD (local)
+  id: string;
+  type: string;
+  name: string;
+  poster?: string;
+  background?: string;
+  seconds: number;
+  genres?: string[];
+  cast?: { id?: string; name: string; photo?: string }[];
+  /** Episode ids watched (series) */
+  videos?: string[];
+  /** Hour of day → seconds, for "when you watch" */
+  hours?: Record<number, number>;
+}
+
 export interface Profile {
   id: string;
   name: string;
@@ -30,6 +47,8 @@ export interface Profile {
   progress: Record<string, Progress>;
   /** Favourite live channels */
   channels: LibraryItem[];
+  /** Keyed by `${date}|${id}` */
+  watchLog: Record<string, WatchEntry>;
   prefs: {
     quality: Quality;
     autoplayNext: boolean;
@@ -47,7 +66,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 export function newProfile(name: string, avatar = AVATARS[0], color = COLORS[0], kids = false): Profile {
   return {
     id: uid(), name, avatar, color, kids, createdAt: Date.now(),
-    watchlist: [], favorites: [], progress: {}, channels: [],
+    watchlist: [], favorites: [], progress: {}, channels: [], watchLog: {},
     prefs: { quality: '1080p', autoplayNext: true, subtitles: 'en', region: 'KE', reduceData: false },
   };
 }
@@ -65,7 +84,10 @@ interface ProfilesState {
   saveProgress: (p: Omit<Progress, 'updatedAt' | 'addedAt'>) => void;
   clearProgress: (id: string) => void;
   setPrefs: (patch: Partial<Profile['prefs']>) => void;
+  addWatchTime: (e: Omit<WatchEntry, 'date' | 'seconds' | 'videos' | 'hours'> & { videoId?: string }, seconds: number) => void;
 }
+
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const useProfiles = create<ProfilesState>()(persist((set) => {
   const patchActive = (fn: (p: Profile) => Partial<Profile>) => set((s) => ({
@@ -90,8 +112,26 @@ export const useProfiles = create<ProfilesState>()(persist((set) => {
       return { progress: rest };
     }),
     setPrefs: (patch) => patchActive((p) => ({ prefs: { ...p.prefs, ...patch } })),
+    addWatchTime: ({ videoId, ...e }, seconds) => patchActive((p) => {
+      if (seconds <= 0) return {};
+      const date = localDate();
+      const key = `${date}|${e.id}`;
+      const prev = p.watchLog?.[key];
+      const hour = new Date().getHours();
+      const videos = videoId ? [...new Set([...(prev?.videos ?? []), videoId])] : prev?.videos;
+      const hours = { ...(prev?.hours ?? {}), [hour]: (prev?.hours?.[hour] ?? 0) + seconds };
+      return { watchLog: { ...p.watchLog, [key]: { ...prev, ...e, date, seconds: (prev?.seconds ?? 0) + seconds, videos, hours } } };
+    }),
   };
-}, { name: 'moto.profiles', version: 1 }));
+}, {
+  name: 'moto.profiles',
+  version: 2,
+  migrate: (state, version) => {
+    const s = state as { profiles: Profile[] };
+    if (version < 2) s.profiles = s.profiles.map((p) => ({ ...p, watchLog: p.watchLog ?? {} }));
+    return s as unknown as ProfilesState;
+  },
+}));
 
 export function useActiveProfile(): Profile | null {
   return useProfiles((s) => s.profiles.find((p) => p.id === s.activeId) ?? null);

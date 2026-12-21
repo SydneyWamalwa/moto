@@ -15,6 +15,11 @@ const Addons = lazy(() => import('./pages/Addons'));
 const Search = lazy(() => import('./pages/Search'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Profiles = lazy(() => import('./pages/Profiles'));
+const People = lazy(() => import('./pages/People'));
+const Person = lazy(() => import('./pages/Person'));
+const More = lazy(() => import('./pages/More'));
+const ReplayStory = lazy(() => import('./pages/Replay'));
+const ReplayIndex = lazy(() => import('./pages/Replay').then((m) => ({ default: m.ReplayIndex })));
 
 function RequireProfile({ children }: { children: ReactNode }) {
   const active = useProfiles((s) => s.profiles.some((p) => p.id === s.activeId));
@@ -31,6 +36,7 @@ export default function App() {
         <Routes>
           <Route path="/profiles" element={<Profiles />} />
           <Route path="/watch" element={<RequireProfile><Player /></RequireProfile>} />
+          <Route path="/replay/:period" element={<RequireProfile><ReplayStory /></RequireProfile>} />
           <Route element={<RequireProfile><Layout /></RequireProfile>}>
             <Route index element={<Home />} />
             <Route path="discover" element={<Discover />} />
@@ -41,6 +47,10 @@ export default function App() {
             <Route path="addons" element={<Addons />} />
             <Route path="search" element={<Search />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="people" element={<People />} />
+            <Route path="person/:id" element={<Person />} />
+            <Route path="replay" element={<ReplayIndex />} />
+            <Route path="more" element={<More />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

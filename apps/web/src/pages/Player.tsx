@@ -3,8 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
   ArrowLeft, Play, Pause, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
-  PictureInPicture2, SkipForward, Loader2, Users, Gauge, AlertTriangle,
+  PictureInPicture2, SkipForward, Loader2, Users, Gauge, AlertTriangle, Share2,
 } from 'lucide-react';
+import { ShareSheet } from '../components/ShareSheet';
+import { renderNowWatching } from '../lib/storyCard';
+import { publicLink } from '../lib/share';
 import { usePlayback } from '../store/playback';
 import { useActiveProfile, useProfiles } from '../store/profiles';
 import { useLoadedAddons } from '../hooks/useAddons';
@@ -43,6 +46,8 @@ export default function Player() {
   const nav = useNavigate();
   const profile = useActiveProfile();
   const saveProgress = useProfiles((s) => s.saveProgress);
+  const addWatchTime = useProfiles((s) => s.addWatchTime);
+  const [sharing, setSharing] = useState(false);
   const { addons } = useLoadedAddons();
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -227,6 +232,49 @@ export default function Player() {
     return () => { clearInterval(t); persistRef.current(); };
   }, []);
 
+  // ---------- watch time for Replay ----------
+  // Counts real playback seconds (not seeking or buffering) and flushes them every 15 s.
+  const watched = useRef(0);
+  const lastTick = useRef<number | null>(null);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const onTime = () => {
+      const now = v.currentTime;
+      if (lastTick.current !== null && !v.paused) {
+        const d = now - lastTick.current;
+        if (d > 0 && d < 2) watched.current += d;
+      }
+      lastTick.current = now;
+    };
+    const reset = () => { lastTick.current = null; };
+    v.addEventListener('timeupdate', onTime);
+    v.addEventListener('seeking', reset);
+    v.addEventListener('pause', reset);
+    return () => { v.removeEventListener('timeupdate', onTime); v.removeEventListener('seeking', reset); v.removeEventListener('pause', reset); };
+  }, [source]);
+  const flushWatch = useCallback(() => {
+    const secs = Math.round(watched.current);
+    if (!session || secs < 1) return;
+    watched.current -= secs;
+    const { meta, video } = session;
+    addWatchTime({
+      id: meta.id, type: meta.type, name: meta.name, poster: meta.poster, background: meta.background, genres: meta.genres,
+      cast: meta.castFull?.slice(0, 6).map(({ id, name, photo }) => ({ id, name, photo })) ?? meta.cast?.slice(0, 6).map((name) => ({ name })),
+      videoId: video?.id,
+    }, secs);
+  }, [session, addWatchTime]);
+  const flushRef = useRef(flushWatch);
+  flushRef.current = flushWatch;
+  useEffect(() => {
+    const t = setInterval(() => flushRef.current(), 15000);
+    const onHide = () => flushRef.current();
+    document.addEventListener('visibilitychange', onHide);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onHide); flushRef.current(); };
+  }, []);
+  // Flush when switching to another episode/stream, so time is credited to the right title.
+  useEffect(() => () => flushRef.current(), [session]);
+
   // ---------- next episode ----------
   const nextVideo = useMemo(() => {
     const vids = session?.meta.videos ?? [];
@@ -362,14 +410,15 @@ export default function Player() {
             <p className="truncate font-display text-lg font-bold">{title}</p>
             <p className="truncate text-xs text-ink-300">{session.video?.title ?? stream.addonName}</p>
           </div>
+          <button onClick={() => { videoRef.current?.pause(); setSharing(true); }} className="btn-icon ml-auto shrink-0" aria-label="Share what you're watching"><Share2 className="h-5 w-5" /></button>
           {stats && stream.infoHash && (
-            <div className="ml-auto hidden items-center gap-4 rounded-full bg-black/50 px-4 py-2 text-xs text-ink-300 backdrop-blur sm:flex">
+            <div className="hidden items-center gap-4 rounded-full bg-black/50 px-4 py-2 text-xs text-ink-300 backdrop-blur sm:flex">
               <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{stats.peers}</span>
               <span className="inline-flex items-center gap-1.5"><Gauge className="h-3.5 w-3.5" />{formatSpeed(stats.downloadSpeed)}</span>
               <span>{Math.round((stats.progress ?? 0) * 100)}% cached</span>
             </div>
           )}
-          {isLive && <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-moto-600 px-3 py-1 text-xs font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />LIVE</span>}
+          {isLive && <span className="inline-flex items-center gap-1.5 rounded-full bg-moto-600 px-3 py-1 text-xs font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />LIVE</span>}
         </div>
       </div>
 
@@ -437,6 +486,17 @@ export default function Player() {
             </div>
           </div>
         </div>
+      )}
+      {sharing && (
+        <ShareSheet title="Share what you’re watching" filename="moto-now-watching.png"
+          text={`${isLive ? 'Watching live:' : 'Watching'} ${title} on Moto 🔴`}
+          url={publicLink(session.meta.id, session.meta.type)}
+          render={() => renderNowWatching({
+            title: session.meta.name, poster: session.meta.poster, background: session.meta.background ?? session.video?.thumbnail, live: isLive, profileName: profile?.name,
+            subtitle: session.video ? `S${session.video.season} · E${session.video.episode} · ${session.video.title}` : session.meta.releaseInfo,
+            progress: duration ? time / duration : undefined,
+          })}
+          onClose={() => setSharing(false)} />
       )}
     </div>
   );

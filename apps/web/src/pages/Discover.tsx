@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Loader2, SlidersHorizontal } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchCatalog } from '../lib/addons';
@@ -18,7 +18,7 @@ export default function Discover() {
   const type = params.get('type') ?? 'movie';
 
   const catalogs = useMemo(() => addons.flatMap((a) => a.manifest.catalogs
-    .filter((c) => c.type === type && c.id !== 'search' && !c.extra?.some((e) => e.isRequired && e.name === 'search'))
+    .filter((c) => c.type === type && c.type !== 'person' && c.id !== 'search' && !c.extra?.some((e) => e.isRequired && e.name === 'search'))
     .map((c) => ({ addon: a, catalog: c, key: `${a.manifest.id}|${c.id}` }))), [addons, type]);
 
   const selectedKey = params.get('addon') && params.get('catalog') ? `${params.get('addon')}|${params.get('catalog')}` : catalogs[0]?.key;
@@ -77,6 +77,7 @@ export default function Discover() {
             <button key={t.id} onClick={() => setParams({ type: t.id }, { replace: true })}
               className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${type === t.id ? 'bg-moto-600 text-white' : 'text-ink-300 hover:text-white'}`}>{t.label}</button>
           ))}
+          <Link to="/people" className="rounded-full px-4 py-1.5 text-sm font-semibold text-ink-300 transition hover:text-white">People</Link>
         </div>
       </div>
 

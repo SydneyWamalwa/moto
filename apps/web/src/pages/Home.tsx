@@ -9,6 +9,10 @@ import { Hero } from '../components/Hero';
 import { CatalogRow } from '../components/CatalogRow';
 import { MetaRow } from '../components/Row';
 import { EmptyState } from '../components/EmptyState';
+import { ReplayBanner } from '../components/ReplayBanner';
+import { peopleAddons, browseCatalog } from '../lib/people';
+import { PersonCard } from './People';
+import { ScrollRow } from '../components/Row';
 import type { CatalogDef } from '../lib/types';
 
 const KIDS_GENRES = ['Family', 'Animation', 'kids'];
@@ -75,6 +79,8 @@ export default function Home() {
     <div className="space-y-10">
       {!kids ? <Hero items={hero.data ?? []} loading={hero.loading || addonsLoadingOrProbe} addonId={heroSource?.addon.manifest.id} /> : <div className="h-4" />}
 
+      <ReplayBanner />
+
       {continueWatching.length > 0 && (
         <MetaRow title="Continue watching" metas={continueWatching.map((p) => ({ ...p, releaseInfo: p.episodeLabel ?? p.releaseInfo }))} />
       )}
@@ -94,6 +100,8 @@ export default function Home() {
 
       {useDiscover && !kids && african.map((c) => <CatalogRow key={c.type} addon={discover!} catalog={c} title={`🌍 Made in Africa · ${c.type === 'movie' ? 'Movies' : 'Series'}`} />)}
 
+      {!kids && <PopularPeople />}
+
       {live && (
         <CatalogRow addon={live} catalog={live.manifest.catalogs[0]} extra={kids ? { genre: 'kids' } : {}} title="📺 Live now across Africa" />
       )}
@@ -102,5 +110,19 @@ export default function Home() {
         <CatalogRow key={`${addon.manifest.id}/${catalog.type}/${catalog.id}`} addon={addon} catalog={catalog} extra={extra} />
       ))}
     </div>
+  );
+}
+
+/** "Popular people" row: tap a face to see their movies and shows. */
+function PopularPeople() {
+  const { addons } = useLoadedAddons();
+  const provider = peopleAddons(addons)[0];
+  const c = provider && browseCatalog(provider);
+  const { data } = useAsync(() => (provider && c ? fetchCatalog(provider, c).catch(() => []) : Promise.resolve([])), [provider?.base]);
+  if (!data?.length) return null;
+  return (
+    <ScrollRow title="Popular people" subtitle="Actors and actresses everyone’s watching" href="/people">
+      {data.map((p) => <div key={p.id} className="w-28 shrink-0 sm:w-32"><PersonCard p={p} /></div>)}
+    </ScrollRow>
   );
 }

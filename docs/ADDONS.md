@@ -50,6 +50,8 @@ Moto then plays the stream through its own proxy, which adds the headers, fixes 
 | `nextAirDate` | meta | Next-episode badge and calendar |
 | `quality` | stream | Explicit quality tag |
 | `torrentUrl` | stream | `.torrent` file URL |
+| `castFull` | meta | Cast with ids and photos: `{ id: "tmdbperson:123", name, character, photo }` |
+| type `person` | catalog / meta | People catalogs (browse + `search`) and person pages with `credits`, `birthday`, `placeOfBirth`, `knownFor` |
 
 ## Using the SDK
 

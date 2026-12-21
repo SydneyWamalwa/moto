@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Play, Plus, Check, Heart, Share2, Youtube, X, CalendarClock, ChevronDown, Tv, UserRound } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
@@ -12,6 +12,10 @@ import { usePlayback } from '../store/playback';
 import { StreamList } from '../components/StreamList';
 import { Skeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
+import { ShareSheet } from '../components/ShareSheet';
+import { renderNowWatching } from '../lib/storyCard';
+import { publicLink } from '../lib/share';
+import { ScrollRow } from '../components/Row';
 
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
@@ -90,6 +94,7 @@ export default function Detail() {
 
   const [trailer, setTrailer] = useState<string | null>(null);
   const [showStreams, setShowStreams] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   if (metaState.loading || addonsLoading) return <DetailSkeleton />;
   if (!meta) return <EmptyState icon={Tv} title="Title not found">None of your addons could load this title.</EmptyState>;
@@ -98,12 +103,6 @@ export default function Detail() {
   const episodes = (meta.videos ?? []).filter((v) => (v.season ?? 0) === season);
   const now = Date.now();
   const isLive = type === 'tv' || type === 'channel';
-
-  const share = async () => {
-    const url = location.href.replace(/[?&]autoplay=1/, '');
-    if (navigator.share) await navigator.share({ title: meta.name, url }).catch(() => {});
-    else await navigator.clipboard.writeText(url);
-  };
 
   return (
     <div className="relative">
@@ -148,7 +147,7 @@ export default function Detail() {
                 <button onClick={() => toggle('favorites', libItem)} className="btn-icon h-12 w-12" aria-label="Favourite"><Heart className={`h-5 w-5 ${inFavorites ? 'fill-moto-500 text-moto-500' : ''}`} /></button>
               </>)}
               {meta.trailers?.[0] && <button onClick={() => setTrailer(meta.trailers![0].source)} className="btn-icon h-12 w-12" aria-label="Trailer"><Youtube className="h-5 w-5" /></button>}
-              <button onClick={share} className="btn-icon h-12 w-12" aria-label="Share"><Share2 className="h-5 w-5" /></button>
+              <button onClick={() => setSharing(true)} className="btn-icon h-12 w-12" aria-label="Share"><Share2 className="h-5 w-5" /></button>
             </div>
 
             {meta.description && <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-ink-300">{meta.description}</p>}
@@ -169,9 +168,29 @@ export default function Detail() {
             {(meta.cast?.length || meta.director?.length) ? (
               <dl className="mt-6 grid max-w-3xl gap-2 text-sm">
                 {meta.director?.length ? <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink-400">Director</dt><dd>{meta.director.join(', ')}</dd></div> : null}
-                {meta.cast?.length ? <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink-400">Cast</dt><dd className="line-clamp-2">{meta.cast.join(', ')}</dd></div> : null}
+                {meta.cast?.length && !meta.castFull?.length ? (
+                  <div className="flex gap-2"><dt className="w-20 shrink-0 text-ink-400">Cast</dt>
+                    <dd className="line-clamp-2">{meta.cast.map((n, k) => <span key={n}>{k > 0 && ', '}<Link to={`/people?q=${encodeURIComponent(n)}`} className="hover:text-moto-400 hover:underline">{n}</Link></span>)}</dd>
+                  </div>
+                ) : null}
               </dl>
             ) : null}
+
+            {meta.castFull && meta.castFull.length > 0 && (
+              <div className="-mx-4 mt-10 sm:-mx-6 lg:-mx-8">
+                <ScrollRow title="Cast" subtitle="Tap someone to see everything they’re in">
+                  {meta.castFull.map((c) => (
+                    <Link key={c.id ?? c.name} to={c.id ? `/person/${encodeURIComponent(c.id)}` : `/people?q=${encodeURIComponent(c.name)}`} className="group w-24 shrink-0 text-center sm:w-28">
+                      <div className="mx-auto h-24 w-24 overflow-hidden rounded-full bg-ink-800 ring-2 ring-white/5 transition group-hover:ring-moto-500 sm:h-28 sm:w-28">
+                        {c.photo ? <img src={c.photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : <UserRound className="m-auto h-full w-1/2 text-ink-400" />}
+                      </div>
+                      <p className="mt-2 truncate text-sm font-semibold group-hover:text-moto-400">{c.name}</p>
+                      {c.character && <p className="truncate text-xs text-ink-400">{c.character}</p>}
+                    </Link>
+                  ))}
+                </ScrollRow>
+              </div>
+            )}
 
             {isSeries && seasons.length > 0 && (
               <section className="mt-10">
@@ -231,6 +250,18 @@ export default function Detail() {
           </button>
         )}
       </div>
+
+      {sharing && (
+        <ShareSheet title="Share to your story" filename={`moto-${meta.name.replace(/\W+/g, '-').toLowerCase()}.png`}
+          text={`${isLive ? 'Watching' : progress ? 'Watching' : 'Can’t wait to watch'} ${meta.name}${video ? ` S${video.season}E${video.episode}` : ''} on Moto 🔴`}
+          url={publicLink(meta.id, meta.type)}
+          render={() => renderNowWatching({
+            title: meta.name, poster: meta.poster, background: meta.background, live: isLive, profileName: profile?.name,
+            subtitle: video ? `S${video.season} · E${video.episode} · ${video.title}` : [meta.releaseInfo, meta.genres?.slice(0, 2).join(' · ')].filter(Boolean).join(' · '),
+            progress: progress?.duration ? progress.position / progress.duration : undefined,
+          })}
+          onClose={() => setSharing(false)} />
+      )}
 
       {trailer && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/90 p-4" onClick={() => setTrailer(null)}>

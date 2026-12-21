@@ -8,6 +8,7 @@ import { addonRequestHandler } from '@moto/addon-sdk';
 import { config } from './config.js';
 import { torrentRouter } from './torrent/routes.js';
 import { hlsRouter } from './live/hlsProxy.js';
+import { imageRouter } from './util/imageProxy.js';
 import { officialAddons } from './addons/registry.js';
 
 export function createApp() {
@@ -30,6 +31,7 @@ export function createApp() {
 
   app.use('/api/torrent', torrentRouter);
   app.use('/api/hls', hlsRouter);
+  app.use('/api/img', imageRouter);
 
   for (const [slug, addon] of Object.entries(officialAddons)) {
     const handler = addonRequestHandler(addon);

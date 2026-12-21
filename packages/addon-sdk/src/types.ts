@@ -4,7 +4,7 @@
  * that speaks it can be installed into Moto by URL, and Moto addons work there too.
  */
 
-export type ContentType = 'movie' | 'series' | 'tv' | 'channel' | (string & {});
+export type ContentType = 'movie' | 'series' | 'tv' | 'channel' | 'person' | (string & {});
 
 export type Quality = '4K' | '1080p' | '720p' | '480p' | 'SD' | 'Live' | 'Unknown';
 
@@ -86,7 +86,19 @@ export interface Meta extends MetaPreview {
   nextAirDate?: string;
   /** Moto extension: platforms the title is available on (Netflix, Showmax...). */
   providers?: { name: string; logo?: string }[];
+  /** Moto extension: cast with ids and photos (ids open person pages, e.g. "tmdbperson:123"). */
+  castFull?: CastMember[];
+  /** Moto extension (type "person"): filmography. */
+  credits?: Credit[];
+  /** Moto extension (type "person"). */
+  birthday?: string;
+  deathday?: string;
+  placeOfBirth?: string;
+  knownFor?: string;
 }
+
+export interface CastMember { id?: string; name: string; character?: string; photo?: string }
+export interface Credit extends MetaPreview { character?: string; job?: string; popularity?: number }
 
 export interface Stream {
   /** Direct HTTP(S) URL (mp4, mkv, HLS m3u8, DASH). */

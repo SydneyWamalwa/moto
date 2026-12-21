@@ -5,8 +5,15 @@ import type { MetaPreview } from '../lib/types';
 import { useInList } from '../store/profiles';
 
 export function titleHref(m: Pick<MetaPreview, 'id' | 'type'>, addonId?: string) {
+  if (m.type === 'person') return `/person/${encodeURIComponent(m.id)}`;
   return `/title/${m.type}/${encodeURIComponent(m.id)}${addonId ? `?addon=${encodeURIComponent(addonId)}` : ''}`;
 }
+
+/** Title page that starts the best stream right away. */
+export const playHref = (m: Pick<MetaPreview, 'id' | 'type'>, addonId?: string) => {
+  const h = titleHref(m, addonId);
+  return `${h}${h.includes('?') ? '&' : '?'}autoplay=1`;
+};
 
 export function PosterCard({ meta, addonId, progress, className = '' }: { meta: MetaPreview; addonId?: string; progress?: number; className?: string }) {
   const [broken, setBroken] = useState(false);
