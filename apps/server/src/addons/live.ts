@@ -1,11 +1,34 @@
 import { AddonBuilder, type Manifest, type MetaPreview, type Stream, type Quality } from '@moto/addon-sdk';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { TTLCache, fetchJson } from '../util/cache.js';
+import { config } from '../config.js';
 
 /**
  * Moto Live — free-to-air TV channels by country, from the community-maintained
  * iptv-org index of publicly available streams (https://github.com/iptv-org/iptv).
  */
-const BASE = 'https://iptv-org.github.io/api';
+/** The same index, served from three places: if one is unreachable from the server, try the next. */
+const MIRRORS = [
+  'https://iptv-org.github.io/api',
+  'https://raw.githubusercontent.com/iptv-org/api/gh-pages',
+  'https://cdn.jsdelivr.net/gh/iptv-org/api@gh-pages',
+];
+const DISK = join(config.cacheDir, 'iptv');
+
+/** Fetch one index file from the first mirror that answers; keep a copy on disk for when none do. */
+async function indexFile<T>(name: string): Promise<T> {
+  for (const base of MIRRORS) {
+    try {
+      const data = await fetchJson<T>(`${base}/${name}.json`, undefined, 30000);
+      void mkdir(DISK, { recursive: true }).then(() => writeFile(join(DISK, `${name}.json`), JSON.stringify(data))).catch(() => {});
+      return data;
+    } catch (e) {
+      console.warn(`[live] ${base}/${name}.json: ${(e as Error).message}`);
+    }
+  }
+  return JSON.parse(await readFile(join(DISK, `${name}.json`), 'utf8')) as T; // last good copy
+}
 const cache = new TTLCache<unknown>(6 * 60 * 60_000, 10);
 
 export const AFRICA = [
@@ -118,10 +141,10 @@ interface Index { channels: Map<string, Channel & { logoUrl?: string }>; streams
 async function load(): Promise<Index> {
   return cache.get('index', async () => {
     const [channels, streams, logos, blocklist] = await Promise.all([
-      fetchJson<Channel[]>(`${BASE}/channels.json`, undefined, 60000),
-      fetchJson<RawStream[]>(`${BASE}/streams.json`, undefined, 60000),
-      fetchJson<Logo[]>(`${BASE}/logos.json`, undefined, 60000).catch(() => [] as Logo[]),
-      fetchJson<{ channel: string }[]>(`${BASE}/blocklist.json`, undefined, 60000).catch(() => []),
+      indexFile<Channel[]>('channels'),
+      indexFile<RawStream[]>('streams'),
+      indexFile<Logo[]>('logos').catch(() => [] as Logo[]),
+      indexFile<{ channel: string }[]>('blocklist').catch(() => []),
     ]);
     const blocked = new Set(blocklist.map((b) => b.channel));
     const logoBy = new Map<string, string>();

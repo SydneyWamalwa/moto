@@ -49,3 +49,20 @@ input[type='range'].seek::-webkit-slider-runnable-track { height: 4px; backgroun
   .moto-fill-loop { animation: none; transform: scaleY(.6); }
   .moto-glow { animation: none; }
 }
+
+/* Player volume slider: red fill up to the level (--v), soft track after it, white knob */
+input[type='range'].vol { -webkit-appearance: none; appearance: none; height: 20px; background: transparent; cursor: pointer; }
+input[type='range'].vol::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 999px;
+  background: linear-gradient(to right, #e5091f 0 var(--v, 100%), rgba(255, 255, 255, .22) var(--v, 100%) 100%);
+}
+input[type='range'].vol::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .22); }
+input[type='range'].vol::-moz-range-progress { height: 4px; border-radius: 999px; background: #e5091f; }
+input[type='range'].vol::-webkit-slider-thumb {
+  -webkit-appearance: none; height: 14px; width: 14px; margin-top: -5px; border-radius: 999px; background: #fff;
+  box-shadow: 0 0 0 3px rgba(229, 9, 31, .45), 0 2px 6px rgba(0, 0, 0, .5); transition: transform .15s ease;
+}
+input[type='range'].vol::-moz-range-thumb { height: 14px; width: 14px; border: 0; border-radius: 999px; background: #fff; box-shadow: 0 0 0 3px rgba(229, 9, 31, .45); }
+input[type='range'].vol:hover::-webkit-slider-thumb, input[type='range'].vol:active::-webkit-slider-thumb { transform: scale(1.2); }
+input[type='range'].vol:focus-visible { outline: none; }
+input[type='range'].vol:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(229, 9, 31, .7); }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2, Youtube, Puzzle } from 'lucide-react';
+import { Magnet, Globe, Radio, Users, HardDrive, Play, Loader2, Youtube, Puzzle, Wifi } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { parseMagnet } from '../lib/magnet';
 import type { SourcedStream } from '../lib/addons';
@@ -23,7 +23,7 @@ export interface NoStreamsHelp {
   onMagnet: (s: SourcedStream) => void;
 }
 
-export function StreamList({ streams, loading, onPlay, help }: { streams: SourcedStream[]; loading: boolean; onPlay: (s: SourcedStream) => void; help?: NoStreamsHelp }) {
+export function StreamList({ streams, loading, onPlay, help, note }: { streams: SourcedStream[]; loading: boolean; onPlay: (s: SourcedStream) => void; help?: NoStreamsHelp; note?: string }) {
   const [filter, setFilter] = useState<Quality | 'All'>('All');
   const counts = useMemo(() => {
     const c = new Map<Quality, number>();
@@ -35,6 +35,7 @@ export function StreamList({ streams, loading, onPlay, help }: { streams: Source
 
   return (
     <div>
+      {note && streams.length > 0 && <p className="mb-3 flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-xs text-amber-200"><Wifi className="h-3.5 w-3.5 shrink-0" />{note}</p>}
       {available.length > 1 && (
         <div className="scroll-row mb-3">
           <button onClick={() => setFilter('All')} className={`chip ${filter === 'All' ? 'chip-active' : ''}`}>All <span className="text-ink-400">{streams.length}</span></button>

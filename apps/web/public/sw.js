@@ -1,13 +1,59 @@
-// Moto service worker: caches the app shell for instant start-up. Media and API calls are never cached.
+// Moto service worker: caches the app shell for instant start-up, and plays movies and episodes
+// from the copy "load ahead" saves on this device (src/lib/loadAhead.ts). Other API calls are never cached.
 const CACHE = 'moto-shell-v1';
+const MEDIA = 'moto-media-v1';
+const CHUNK = 2 * 1024 * 1024; // must match loadAhead.ts
+const MAX_REPLY = 8 * CHUNK;
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg'])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
+/** Answer a video range request from saved pieces, saving missing ones from the network as it goes. */
+async function fromSaved(req, path) {
+  const cache = await caches.open(MEDIA);
+  const metaRes = await cache.match(`/__media${path}/meta`);
+  if (!metaRes) return fetch(req); // this title isn't being loaded ahead
+  const { total, type } = await metaRes.json();
+  const m = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') || 'bytes=0-');
+  const start = Number(m[1]);
+  if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
+  let end = Math.min(m[2] ? Number(m[2]) : total - 1, total - 1, start + MAX_REPLY - 1);
+  const first = Math.floor(start / CHUNK);
+  const parts = [];
+  for (let i = first; i <= Math.floor(end / CHUNK); i++) {
+    const key = `/__media${path}/${i}`;
+    let hit = await cache.match(key);
+    if (!hit) {
+      if (parts.length) { end = i * CHUNK - 1; break; } // reply with what's saved; the player asks again
+      // The playhead is past what's saved: fetch this piece now, keep it, and reply with it
+      const a = i * CHUNK, b = Math.min(total, a + CHUNK) - 1;
+      const res = await fetch(req.url, { headers: { Range: `bytes=${a}-${b}`, 'x-moto-prefetch': '1' } });
+      if (res.status !== 206) return fetch(req);
+      const buf = await res.arrayBuffer();
+      await cache.put(key, new Response(buf, { headers: { 'Content-Type': 'application/octet-stream' } }));
+      hit = new Response(buf);
+      end = Math.min(end, b);
+      parts.push(await hit.arrayBuffer());
+      break;
+    }
+    parts.push(await hit.arrayBuffer());
+  }
+  const body = new Blob(parts).slice(start - first * CHUNK, end - first * CHUNK + 1);
+  return new Response(body, {
+    status: 206,
+    headers: { 'Content-Type': type || 'video/mp4', 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': String(end - start + 1), 'Accept-Ranges': 'bytes' },
+  });
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  // A movie or episode file inside a torrent (not stats/probe/remux), and not load-ahead's own requests
+  if (e.request.method === 'GET' && url.origin === location.origin && /^\/api\/torrent\/[a-f0-9]{40}\/-?\d+$/i.test(url.pathname) && !e.request.headers.get('x-moto-prefetch')) {
+    e.respondWith(fromSaved(e.request, url.pathname).catch(() => fetch(e.request)));
+    return;
+  }
   if (e.request.method !== 'GET' || url.origin !== location.origin || /^\/(api|addons)\//.test(url.pathname)) return;
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).catch(() => caches.match('./index.html')));

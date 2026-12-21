@@ -5,6 +5,7 @@ import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
 import { rankStreams, isTorrent } from '../lib/streams';
+import { bandwidth, measureBandwidth } from '../lib/network';
 import { prefetchTorrent } from '../lib/server';
 import type { Video } from '../lib/types';
 import { useActiveProfile, useInList, useProfiles } from '../store/profiles';
@@ -83,7 +84,14 @@ export default function Detail() {
     return () => { alive = false; };
   }, [streamId, addons, type]);
 
-  const ranked = useMemo(() => rankStreams(streams, profile?.prefs.quality ?? '1080p'), [streams, profile?.prefs.quality]);
+  // Measure the connection once per visit, so slow Wi-Fi gets lighter streams first
+  const [bw, setBw] = useState<number | undefined>(() => bandwidth());
+  useEffect(() => { void measureBandwidth().then(setBw); }, [streamId]);
+  const prefQuality = profile?.prefs.quality ?? '1080p';
+  const ranked = useMemo(() => rankStreams(streams, prefQuality, { bandwidth: bw }), [streams, prefQuality, bw]);
+  const netNote = bw !== undefined && bw < 6e6
+    ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead on this device so it plays without stopping.`
+    : undefined;
   const best = ranked[0];
 
   // Low-latency start: warm up the best torrent as soon as we know it.
@@ -191,7 +199,7 @@ export default function Detail() {
             {/* Phones and tablets: streams right under the buttons */}
             <section id="mobile-streams" className="mt-6 scroll-mt-20 rounded-2xl border border-white/10 bg-ink-900/70 p-4 backdrop-blur lg:hidden">
               <h2 className="mb-3 font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : isLive ? 'Live streams' : 'Streams'}</h2>
-              <StreamList streams={ranked} loading={streamsLoading} onPlay={play}
+              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} note={netNote}
                 help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </section>
 
@@ -284,7 +292,7 @@ export default function Detail() {
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : 'Streams'}</h2>
               </div>
-              <StreamList streams={ranked} loading={streamsLoading} onPlay={play}
+              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} note={netNote}
                 help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </div>
           </aside>

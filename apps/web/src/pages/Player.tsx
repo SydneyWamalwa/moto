@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
-  ArrowLeft, Play, Pause, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
-  PictureInPicture2, SkipForward, Loader2, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
+  ArrowLeft, Play, Pause, Volume1, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
+  PictureInPicture2, SkipForward, Loader2, Download, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
 } from 'lucide-react';
 import { ShareSheet } from '../components/ShareSheet';
 import { renderNowWatching } from '../lib/storyCard';
@@ -13,7 +13,9 @@ import { useActiveProfile, useProfiles } from '../store/profiles';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchStreams, type SourcedStream } from '../lib/addons';
 import { proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
-import { browserCanPlay, canDecodeVideo, formatSpeed, formatTime, qualityOf, rankStreams } from '../lib/streams';
+import { browserCanPlay, canDecodeVideo, formatSpeed, formatTime, qualityOf, rankStreams, streamHints } from '../lib/streams';
+import { bandwidth, constrained, reportBandwidth } from '../lib/network';
+import { CHUNK, LoadAhead, loadAheadAvailable, type LoadAheadStatus } from '../lib/loadAhead';
 import { QualityBadge } from '../components/StreamList';
 import { MotoLoader } from '../components/Logo';
 import { useShortcutsHelp } from '../components/ShortcutsHelp';
@@ -192,11 +194,23 @@ export default function Player() {
     if (source.kind === 'hls') {
       const attach = (url: string, isFallback: boolean) => {
         if (Hls.isSupported()) {
-          const hls = new Hls(HLS_CONFIG);
+          const bw = bandwidth();
+          const hls = new Hls({ ...HLS_CONFIG, capLevelToPlayerSize: true, ...(bw ? { abrEwmaDefaultEstimate: Math.round(bw * 0.8) } : {}) });
           hlsRef.current = hls;
           hls.loadSource(url);
           hls.attachMedia(v);
-          hls.on(Hls.Events.MANIFEST_PARSED, (_e, d) => { setLevels(d.levels); if (resumeAt) v.currentTime = resumeAt; void v.play().catch(() => {}); });
+          hls.on(Hls.Events.MANIFEST_PARSED, (_e, d) => {
+            setLevels(d.levels);
+            // Data saver: at most 720p; a 2G/3G or Save-Data connection: at most 480p
+            const maxH = constrained() ? 480 : profile?.prefs.reduceData ? 720 : 0;
+            if (maxH) {
+              const ok = d.levels.map((l, i) => [l.height, i] as const).filter(([h]) => h && h <= maxH).sort((a, b) => b[0] - a[0])[0];
+              if (ok) hls.autoLevelCapping = ok[1];
+            }
+            if (resumeAt) v.currentTime = resumeAt;
+            void v.play().catch(() => {});
+          });
+          hls.on(Hls.Events.FRAG_LOADED, () => { if (hls.bandwidthEstimate) reportBandwidth(hls.bandwidthEstimate); });
           hls.on(Hls.Events.LEVEL_SWITCHED, (_e, d) => setLevel(hls.autoLevelEnabled ? -1 : d.level));
           hls.on(Hls.Events.ERROR, (_e, d) => {
             if (!d.fatal) return;
@@ -312,6 +326,68 @@ export default function Player() {
     }, 2000);
     return () => clearInterval(t);
   }, [session, stream, isLive, startPlayback]);
+
+  const lastSeek = useRef(0);
+
+  // ---------- load ahead: keep the quality, save the file on this device, play without stopping ----------
+  const [saved, setSaved] = useState<LoadAheadStatus | null>(null);
+  const [hold, setHold] = useState<{ need: number; ahead: number; eta: number } | null>(null);
+  const playAnyway = useRef(false);
+  useEffect(() => {
+    setSaved(null); setHold(null); playAnyway.current = false;
+    const v = videoRef.current;
+    if (!v || !source || source.kind !== 'native' || !stream?.infoHash || isLive || profile?.prefs.reduceData || !loadAheadAvailable()) return;
+    if (new URL(source.url, location.href).origin !== location.origin) return; // the service worker only sees this site's requests
+    let la: LoadAhead | null = null;
+    let holding = false;
+    const begin = () => {
+      if (la) return;
+      la = new LoadAhead(source.url, setSaved);
+      la.seekFraction(v.duration ? v.currentTime / v.duration : 0);
+      void la.start().catch(() => {});
+    };
+    // Start right away on a slow or unknown connection; otherwise only once playback stalls
+    const decide = () => {
+      const bytes = streamHints(stream).bytes;
+      const bitrate = bytes && v.duration ? (bytes * 8) / v.duration : undefined;
+      const bw = bandwidth();
+      if (bw === undefined || !bitrate || bw < bitrate * 3) begin();
+    };
+    const onWaiting = () => { if (Date.now() - lastSeek.current > 4000) begin(); };
+    const onSeeking = () => { if (la && v.duration) la.seekFraction(v.currentTime / v.duration); };
+    if (v.readyState >= 1) decide(); else v.addEventListener('loadedmetadata', decide, { once: true });
+    v.addEventListener('waiting', onWaiting);
+    v.addEventListener('seeking', onSeeking);
+
+    // If the download is slower than the film, wait (once) until enough is saved to play to the end
+    const tick = setInterval(() => {
+      if (!la || !v.duration) return;
+      const st = la.status;
+      if (!st.total || !st.rate) return;
+      if (st.done) { if (holding) { holding = false; setHold(null); void v.play().catch(() => {}); } return; }
+      reportBandwidth(st.rate * 8);
+      const bytesPerSec = st.total / v.duration;
+      const pos = (v.currentTime / v.duration) * st.total;
+      const need = st.rate >= bytesPerSec * 1.05 ? 2 * CHUNK : (st.total - pos) * (1 - st.rate / bytesPerSec) * 1.1 + 2 * CHUNK;
+      const ahead = la.aheadOf(pos);
+      if (holding) {
+        if (playAnyway.current) { holding = false; setHold(null); return; }
+        if (ahead >= need) { holding = false; setHold(null); void v.play().catch(() => {}); }
+        else setHold({ need, ahead, eta: (need - ahead) / st.rate });
+      } else if (!playAnyway.current && live.current.waiting && !v.paused && ahead < need && Date.now() - lastSeek.current > 4000) {
+        holding = true;
+        v.pause();
+        setHold({ need, ahead, eta: (need - ahead) / st.rate });
+      }
+    }, 1000);
+    return () => {
+      clearInterval(tick);
+      v.removeEventListener('loadedmetadata', decide);
+      v.removeEventListener('waiting', onWaiting);
+      v.removeEventListener('seeking', onSeeking);
+      la?.stop();
+    };
+  }, [source, stream, isLive, profile?.prefs.reduceData]);
 
   // ---------- save progress ----------
   const nextVideoRef = useRef<{ id: string; season?: number; episode?: number; title?: string }>();
@@ -530,7 +606,7 @@ export default function Player() {
     if (!session || !nextVideo || !profile || (!manual && !profile.prefs.autoplayNext)) return;
     setStatus(`Loading S${nextVideo.season}E${nextVideo.episode}…`);
     setWaiting(true);
-    const found = rankStreams(await fetchStreams(addons, session.meta.type, nextVideo.id), profile.prefs.quality);
+    const found = rankStreams(await fetchStreams(addons, session.meta.type, nextVideo.id), profile.prefs.quality, { bandwidth: bandwidth() });
     const sameAddon = found.find((s) => s.addonId === session.stream.addonId) ?? found[0];
     if (sameAddon) startPlayback({ ...session, video: nextVideo, stream: sameAddon, alternatives: found, startAt: 0 });
   }, [session, nextVideo, profile, addons, startPlayback]);
@@ -538,6 +614,7 @@ export default function Player() {
   // ---------- controls ----------
   const toggle = () => { const v = videoRef.current; if (!v) return; v.paused ? void v.play() : v.pause(); };
   const seekTo = (t: number) => {
+    lastSeek.current = Date.now();
     const v = videoRef.current;
     if (!v || isLive) return;
     t = Math.max(0, Math.min(duration || t, t));
@@ -665,11 +742,17 @@ export default function Player() {
       )}
 
       {/* Buffering / connecting */}
-      {(waiting || !source) && !error && source?.kind !== 'youtube' && (
+      {(waiting || !source || hold) && !error && source?.kind !== 'youtube' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="flex flex-col items-center gap-3 rounded-2xl bg-black/50 px-6 py-5 backdrop-blur">
-            <MotoLoader size={76} progress={loadProgress} />
-            <p className="text-sm font-medium">{source ? 'Buffering…' : status}</p>
+            <MotoLoader size={76} progress={hold ? hold.ahead / hold.need : loadProgress} />
+            <p className="text-sm font-medium">{hold ? 'Loading ahead so it plays without stopping' : source ? 'Buffering…' : status}</p>
+            {hold && <p className="text-xs text-ink-300">{Math.round((hold.ahead / hold.need) * 100)}% · about {hold.eta >= 5400 ? `${Math.floor(hold.eta / 3600)} h ${Math.round((hold.eta % 3600) / 60)} min` : hold.eta > 90 ? `${Math.ceil(hold.eta / 60)} min` : `${Math.max(1, Math.round(hold.eta))} s`} left</p>}
+            {hold && (
+              <button className="btn-ghost pointer-events-auto mt-1 text-xs" onClick={() => { playAnyway.current = true; setHold(null); void videoRef.current?.play().catch(() => {}); }}>
+                <Play className="h-3.5 w-3.5 fill-white" />Play now (it may pause to load)
+              </button>
+            )}
             {stats && <p className="text-xs text-ink-300">{stats.peers} peers · {formatSpeed(stats.downloadSpeed)}</p>}
           </div>
         </div>
@@ -702,6 +785,7 @@ export default function Player() {
               <span className="inline-flex items-center gap-1.5"><Users className="h-3.5 w-3.5" />{stats.peers}</span>
               <span className="inline-flex items-center gap-1.5"><Gauge className="h-3.5 w-3.5" />{formatSpeed(stats.downloadSpeed)}</span>
               <span>{Math.round((stats.progress ?? 0) * 100)}% cached</span>
+              {saved && saved.total > 0 && <span className="inline-flex items-center gap-1.5 text-emerald-300" title="Saved on this device so it plays without stopping"><Download className="h-3.5 w-3.5" />{saved.done ? 'Saved' : `${Math.round((saved.saved / saved.total) * 100)}% saved`}</span>}
             </div>
           )}
           {isLive && <span className="inline-flex items-center gap-1.5 rounded-full bg-moto-600 px-3 py-1 text-xs font-bold"><span className="h-2 w-2 animate-pulse rounded-full bg-white" />LIVE</span>}
@@ -729,13 +813,19 @@ export default function Player() {
               {playing ? <Pause className="h-6 w-6 fill-black" /> : <Play className="h-6 w-6 translate-x-0.5 fill-black" />}
             </button>
             {!isLive && <button onClick={() => skip(10)} className="btn-icon bg-transparent" aria-label="Forward 10 seconds"><RotateCw className="h-5 w-5" /></button>}
-            <div className="group/vol ml-1 hidden items-center sm:flex">
-              <button onClick={() => { const v = videoRef.current; if (v) v.muted = !v.muted; }} className="btn-icon bg-transparent" aria-label="Mute">
-                {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+            {/* Volume: speaker pill that opens a slider on hover or keyboard focus */}
+            <div className="group/vol ml-2 hidden h-10 items-center rounded-full pr-1 transition-colors duration-200 hover:bg-white/10 focus-within:bg-white/10 sm:flex">
+              <button onClick={() => { const v = videoRef.current; if (v) v.muted = !v.muted; }}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-white transition hover:text-moto-300 active:scale-90"
+                aria-label={muted || volume === 0 ? 'Unmute (m)' : 'Mute (m)'} title={muted || volume === 0 ? 'Unmute (m)' : 'Mute (m)'}>
+                {muted || volume === 0 ? <VolumeX className="h-5 w-5" /> : volume < 0.5 ? <Volume1 className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
               </button>
-              <input type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume} aria-label="Volume"
-                onChange={(e) => { const v = videoRef.current; if (v) { v.volume = Number(e.target.value); v.muted = false; } }}
-                className="w-0 accent-moto-500 transition-all group-hover/vol:w-24" />
+              <div className="flex w-0 items-center gap-3 overflow-hidden opacity-0 transition-all duration-300 ease-out group-hover/vol:w-[9.5rem] group-hover/vol:pl-1 group-hover/vol:pr-3 group-hover/vol:opacity-100 group-focus-within/vol:w-[9.5rem] group-focus-within/vol:pl-1 group-focus-within/vol:pr-3 group-focus-within/vol:opacity-100">
+                <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume} aria-label="Volume"
+                  onChange={(e) => { const v = videoRef.current; if (v) { v.volume = Number(e.target.value); v.muted = false; } }}
+                  className="vol w-24 shrink-0" style={{ ['--v' as string]: `${Math.round((muted ? 0 : volume) * 100)}%` }} />
+                <span className="w-8 shrink-0 text-right text-xs font-semibold tabular-nums text-ink-300">{Math.round((muted ? 0 : volume) * 100)}</span>
+              </div>
             </div>
 
             <div className="ml-auto flex items-center gap-1 sm:gap-2">

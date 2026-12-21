@@ -60,9 +60,23 @@ const riskyCodec = (s: SourcedStream) => /\b(x265|h\.?265|hevc|av1)\b|10.?bit/i.
  *  2. torrents with enough seeders (10+) to stream smoothly
  *  3. preferred quality (then nearest lower, then higher), H.264 before HEVC/AV1
  *  4. direct/HLS before P2P (no peer discovery delay)
- *  5. more seeders first
+ *  5. on a slow connection (same quality): MP4/WebM files, which Moto can save ahead on the device,
+ *     then smaller files; otherwise more seeders
+ * The quality itself is never lowered for a slow connection: Moto loads ahead instead.
  */
-export function rankStreams(streams: SourcedStream[], preferred: Quality) {
+/** Dubbed or foreign-language release with no English audio (Torrentio lists audio languages as flags). */
+function foreignOnly(s: SourcedStream): boolean {
+  const text = `${s.name ?? ''} ${s.title ?? ''} ${s.behaviorHints?.filename ?? ''}`;
+  if (/🇬🇧|🇺🇸|\beng(lish)?\b/i.test(text)) return false;
+  return /[\u0400-\u04FF]/.test(text) // Cyrillic titles
+    || /\p{Regional_Indicator}{2}/u.test(text) // language flags, none of them English
+    || /\b(dual|lat(ino)?|castellano|vostfr|truefrench|french|ita|rus|nordic|hindi|tamil|telugu|dublado)\b/i.test(text);
+}
+
+/** The file plays without conversion (MP4/WebM), so it can be saved ahead on the device. */
+export const webReadyFile = (s: SourcedStream) => /\.(mp4|m4v|webm)\b/i.test(`${s.behaviorHints?.filename ?? ''} ${s.title ?? ''}`) || /\bYTS\b/.test(s.title ?? '');
+
+export function rankStreams(streams: SourcedStream[], preferred: Quality, net: { bandwidth?: number } = {}) {
   const pIdx = QUALITY_ORDER.indexOf(preferred);
   const dist = (q: Quality) => {
     const i = QUALITY_ORDER.indexOf(q);
@@ -72,6 +86,7 @@ export function rankStreams(streams: SourcedStream[], preferred: Quality) {
   const playable = new Map(streams.map((s) => [s, browserCanPlay(s)]));
   // Torrents with very few seeders crawl: rank them after healthy ones of any nearby quality
   const healthy = (s: SourcedStream) => !isTorrent(s) || (streamHints(s).seeders ?? 10) >= 10;
+  const slow = net.bandwidth !== undefined && net.bandwidth < 6e6;
   return [...streams].sort((a, b) => {
     const c = Number(playable.get(b)) - Number(playable.get(a));
     if (c) return c;
@@ -79,11 +94,21 @@ export function rankStreams(streams: SourcedStream[], preferred: Quality) {
     if (h) return h;
     const d = dist(qualityOf(a)) - dist(qualityOf(b));
     if (d) return d;
-    // Same quality: H.264 plays everywhere; HEVC/AV1 support claims are often wrong
+    // Same quality: releases in English (or with English audio) before dubbed/foreign-only ones
+    const l = Number(foreignOnly(a)) - Number(foreignOnly(b));
+    if (l) return l;
+    // H.264 plays everywhere; HEVC/AV1 support claims are often wrong
     const r = Number(riskyCodec(a)) - Number(riskyCodec(b));
     if (r) return r;
     const t = Number(isTorrent(a)) - Number(isTorrent(b));
     if (t) return t;
+    if (slow) {
+      const w = Number(webReadyFile(b)) - Number(webReadyFile(a));
+      if (w) return w;
+      // a clearly lighter file (25%+ smaller) loads ahead sooner; small differences don't matter
+      const sa = streamHints(a).bytes, sb = streamHints(b).bytes;
+      if (sa && sb && Math.min(sa, sb) < Math.max(sa, sb) * 0.75) return sa - sb;
+    }
     return (streamHints(b).seeders ?? 0) - (streamHints(a).seeders ?? 0);
   });
 }

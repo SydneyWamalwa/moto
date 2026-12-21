@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
@@ -44,6 +45,14 @@ export async function createApp() {
     });
   });
 
+  // Connection test for the player: a fixed block of incompressible bytes, never cached
+  const speedBlock = randomBytes(1024 * 1024);
+  app.get('/api/speed', (req, res) => {
+    const size = Math.min(speedBlock.length, Math.max(16 * 1024, Number(req.query.bytes) || 256 * 1024));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.end(speedBlock.subarray(0, size));
+  });
   app.use('/api/torrent', torrentRouter);
   app.use('/api/stremio', stremioRouter);
   app.use('/api/hls', hlsRouter);

@@ -1,0 +1,160 @@
+/**
+ * Load ahead: save the movie or episode being watched onto this device, from the playhead to the
+ * end, as fast as the connection allows. The service worker (public/sw.js) then plays from these
+ * saved pieces, so a weak Wi-Fi connection only delays the start: never the middle of the film.
+ *
+ * Works for files the browser plays directly (MP4/WebM served with byte ranges).
+ */
+
+export const MEDIA_CACHE = 'moto-media-v1';
+export const CHUNK = 2 * 1024 * 1024; // must match sw.js
+const KEEP_TITLES = 2;
+const WORKERS = 2;
+
+const keyFor = (path: string, part: number | 'meta') => `/__media${path}/${part}`;
+
+export interface LoadAheadStatus {
+  total: number;
+  /** bytes saved on the device */
+  saved: number;
+  /** download speed for this file, bytes/s */
+  rate: number;
+  done: boolean;
+}
+
+/** Needs Cache Storage and a service worker that controls the page (production builds). */
+export const loadAheadAvailable = () => typeof caches !== 'undefined' && Boolean(navigator.serviceWorker?.controller);
+
+/** Drop saved titles beyond the newest few, so the device doesn't fill up. */
+async function evict(cache: Cache, keepPath: string) {
+  const keys = await cache.keys();
+  const metas = keys.filter((k) => k.url.endsWith('/meta'));
+  const titles: { path: string; at: number }[] = [];
+  for (const m of metas) {
+    const path = new URL(m.url).pathname.replace(/^\/__media/, '').replace(/\/meta$/, '');
+    const at = (await (await cache.match(m))?.json().catch(() => null))?.at ?? 0;
+    titles.push({ path, at: path === keepPath ? Infinity : at });
+  }
+  titles.sort((a, b) => b.at - a.at);
+  const drop = new Set(titles.slice(KEEP_TITLES).map((t) => t.path));
+  if (!drop.size) return;
+  await Promise.all(keys.filter((k) => [...drop].some((p) => new URL(k.url).pathname.startsWith(`/__media${p}/`))).map((k) => cache.delete(k)));
+}
+
+export class LoadAhead {
+  private path: string;
+  private cache!: Cache;
+  private have = new Set<number>();
+  private inflight = new Set<number>();
+  private parts = 0;
+  private total = 0;
+  private cursor = 0;
+  private limitParts = Infinity;
+  private ctrl = new AbortController();
+  private rate = 0;
+  private stopped = false;
+
+  constructor(private url: string, private onUpdate: (s: LoadAheadStatus) => void) {
+    this.path = new URL(url, location.href).pathname;
+  }
+
+  get status(): LoadAheadStatus {
+    return { total: this.total, saved: Math.min(this.total, this.have.size * CHUNK), rate: this.rate, done: this.total > 0 && this.have.size >= this.parts };
+  }
+
+  /** Bytes saved without a gap from this position onwards. */
+  aheadOf(byte: number): number {
+    if (!this.parts) return 0;
+    let i = Math.floor(byte / CHUNK);
+    while (i < this.parts && this.have.has(i)) i++;
+    return Math.max(0, Math.min(this.total, i * CHUNK) - byte);
+  }
+
+  private pendingFrac = 0;
+  /** Download from this point of the file on (0–1; called on start and after seeking). */
+  seekFraction(f: number) {
+    this.pendingFrac = Math.min(1, Math.max(0, f || 0));
+    if (this.total) this.cursor = Math.floor((this.pendingFrac * this.total) / CHUNK);
+  }
+
+  stop() {
+    this.stopped = true;
+    this.ctrl.abort();
+  }
+
+  async start() {
+    this.cache = await caches.open(MEDIA_CACHE);
+    const metaKey = keyFor(this.path, 'meta');
+    let meta = await (await this.cache.match(metaKey))?.json().catch(() => null) as { total: number; type: string; at: number } | null;
+    if (!meta) {
+      const head = await fetch(this.url, { method: 'HEAD', headers: { 'x-moto-prefetch': '1' }, signal: this.ctrl.signal });
+      const total = Number(head.headers.get('content-length'));
+      if (!head.ok || !total) return;
+      meta = { total, type: head.headers.get('content-type') ?? 'video/mp4', at: Date.now() };
+    }
+    meta.at = Date.now();
+    await this.cache.put(metaKey, new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+    await evict(this.cache, this.path);
+
+    this.total = meta.total;
+    this.parts = Math.ceil(this.total / CHUNK);
+    const prefix = `/__media${this.path}/`;
+    for (const k of await this.cache.keys()) {
+      const p = new URL(k.url).pathname;
+      if (p.startsWith(prefix)) { const n = Number(p.slice(prefix.length)); if (Number.isInteger(n)) this.have.add(n); }
+    }
+    // Not enough room for the whole file: keep a window ahead of the playhead instead
+    const est = await navigator.storage?.estimate?.().catch(() => undefined);
+    if (est?.quota) {
+      const free = est.quota - (est.usage ?? 0);
+      const missing = (this.parts - this.have.size) * CHUNK;
+      if (free < missing * 1.1) this.limitParts = Math.max(8, Math.floor((free * 0.8) / CHUNK));
+    }
+    this.seekFraction(this.pendingFrac);
+    this.onUpdate(this.status);
+    await Promise.all(Array.from({ length: WORKERS }, () => this.worker()));
+  }
+
+  private next(): number | undefined {
+    const ok = (i: number) => !this.have.has(i) && !this.inflight.has(i);
+    const end = Math.min(this.parts, this.cursor + this.limitParts);
+    for (let i = this.cursor; i < end; i++) if (ok(i)) return i;
+    if (this.limitParts !== Infinity) return undefined;
+    for (let i = 0; i < this.cursor; i++) if (ok(i)) return i; // then the start (rewinds)
+    return undefined;
+  }
+
+  private async worker() {
+    while (!this.stopped) {
+      const i = this.next();
+      if (i === undefined) {
+        if (this.status.done) return;
+        await new Promise((r) => setTimeout(r, 1000)); // window full: wait for the playhead to move
+        continue;
+      }
+      this.inflight.add(i);
+      try {
+        const key = keyFor(this.path, i);
+        if (await this.cache.match(key)) { this.have.add(i); continue; } // the service worker saved it already
+        const start = i * CHUNK;
+        const end = Math.min(this.total, start + CHUNK) - 1;
+        const t0 = performance.now();
+        const res = await fetch(this.url, { headers: { Range: `bytes=${start}-${end}`, 'x-moto-prefetch': '1' }, signal: this.ctrl.signal });
+        if (res.status !== 206) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        if (buf.byteLength !== end - start + 1) throw new Error('short read');
+        const secs = (performance.now() - t0) / 1000;
+        if (secs > 0) this.rate = this.rate ? this.rate * 0.7 + (buf.byteLength / secs) * 0.3 : buf.byteLength / secs;
+        await this.cache.put(key, new Response(buf, { headers: { 'Content-Type': 'application/octet-stream' } }));
+        this.have.add(i);
+        this.onUpdate(this.status);
+      } catch (e) {
+        if (this.stopped) return;
+        if ((e as Error).name === 'QuotaExceededError') { this.limitParts = Math.max(4, this.have.size); }
+        await new Promise((r) => setTimeout(r, 2000)); // network hiccup: try again shortly
+      } finally {
+        this.inflight.delete(i);
+      }
+    }
+  }
+}
