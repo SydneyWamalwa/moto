@@ -5,7 +5,7 @@ export interface InstalledAddon {
   /** Manifest URL for community addons. */
   url: string;
   /** Slug of a first-party addon served by the Moto server (url is then derived). */
-  official?: 'discover' | 'live' | 'opencinema';
+  official?: 'discover' | 'live' | 'opencinema' | 'mystreams';
   enabled: boolean;
   addedAt: number;
 }
@@ -34,6 +34,7 @@ export const DEFAULT_ADDONS: InstalledAddon[] = [
   { url: 'moto:discover', official: 'discover', enabled: true, addedAt: 0 },
   { url: 'moto:live', official: 'live', enabled: true, addedAt: 0 },
   { url: 'moto:opencinema', official: 'opencinema', enabled: true, addedAt: 0 },
+  { url: 'moto:mystreams', official: 'mystreams', enabled: true, addedAt: 0 },
   { url: 'https://v3-cinemeta.strem.io/manifest.json', enabled: true, addedAt: 0 },
   { url: OPENSUBTITLES, enabled: true, addedAt: 0 },
   ...OPTIONAL,
@@ -54,13 +55,15 @@ export const useAddons = create<AddonsState>()(persist((set) => ({
   }),
 }), {
   name: 'moto.addons',
-  version: 2,
+  version: 3,
   // v1: subtitles in many languages out of the box — add OpenSubtitles for existing installs.
   migrate: (state, version) => {
     const s = state as AddonsState;
     if (version < 1 && !s.installed.some((a) => a.url === OPENSUBTITLES)) s.installed = [...s.installed, { url: OPENSUBTITLES, enabled: true, addedAt: Date.now() }];
     // v2: optional addons, installed switched off
     if (version < 2) for (const o of OPTIONAL) if (!s.installed.some((a) => a.url === o.url)) s.installed = [...s.installed, { ...o, addedAt: Date.now() }];
+    // v3: My Streams addon
+    if (version < 3 && !s.installed.some((a) => a.official === 'mystreams')) s.installed = [...s.installed, { url: 'moto:mystreams', official: 'mystreams', enabled: true, addedAt: Date.now() }];
     return s;
   },
 }));
