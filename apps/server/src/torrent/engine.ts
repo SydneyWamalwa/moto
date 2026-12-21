@@ -2,7 +2,7 @@ import WebTorrent, { type Torrent, type TorrentFile } from 'webtorrent';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { config } from '../config.js';
-import { PUBLIC_TRACKERS } from './trackers.js';
+import { trackers } from './trackers.js';
 import parseTorrent from 'parse-torrent';
 
 const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|avi|mov|ts|wmv|flv|mpg|mpeg)$/i;
@@ -53,7 +53,7 @@ class TorrentEngine {
     if (key && this.entries.has(key)) return this.touch(key);
 
     const announce = [
-      ...PUBLIC_TRACKERS,
+      ...trackers(),
       ...(input.sources ?? []).filter((s) => s.startsWith('tracker:')).map((s) => s.slice(8)),
     ];
     const existing = key ? await this.client.get(key) : null;

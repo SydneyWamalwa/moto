@@ -111,7 +111,7 @@ torrentRouter.get('/:hash/:idx/probe', async (req, res) => {
       const j = JSON.parse(out);
       const v = j.streams.find((s: { codec_type: string }) => s.codec_type === 'video');
       const a = j.streams.find((s: { codec_type: string }) => s.codec_type === 'audio');
-      res.json({ duration: Number(j.format.duration) || 0, videoCodec: v?.codec_name, audioCodec: a?.codec_name, height: v?.height });
+      res.json({ duration: Number(j.format.duration) || 0, videoCodec: v?.codec_name, pixFmt: v?.pix_fmt, audioCodec: a?.codec_name, height: v?.height });
     } catch {
       res.status(500).json({ error: 'probe failed' });
     }
@@ -120,7 +120,8 @@ torrentRouter.get('/:hash/:idx/probe', async (req, res) => {
 
 /**
  * On-the-fly remux to fragmented MP4 for files browsers can't play (MKV, AVI, HEVC…).
- * H.264 video is copied (near-zero CPU); anything else is transcoded with the fastest preset.
+ * By default the video is copied (near-zero CPU); `?v=transcode` converts it to H.264 for codecs the
+ * browser can't decode (the player decides, from ffprobe's codec and what the browser supports).
  * `?t=<seconds>` starts at an offset so seeking stays responsive.
  */
 torrentRouter.get('/:hash/:idx/remux', async (req, res) => {
@@ -133,7 +134,9 @@ torrentRouter.get('/:hash/:idx/remux', async (req, res) => {
     ...(t ? ['-ss', String(t)] : []),
     '-i', input,
     '-map', '0:v:0', '-map', '0:a:0?',
-    ...(copyVideo ? ['-c:v', 'copy'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '23']),
+    // Transcoding (HEVC, AV1, 10-bit, XviD…): 8-bit H.264, at most 720p so it keeps up in real time
+    // `tag=hvc1`: label copied HEVC the way Chrome and Safari require (ffmpeg writes hev1 by default)
+    ...(copyVideo ? ['-c:v', 'copy', ...(req.query.tag === 'hvc1' ? ['-tag:v', 'hvc1'] : [])] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'zerolatency', '-crf', '23', '-vf', "scale=-2:'min(720,ih)'", '-pix_fmt', 'yuv420p', '-threads', '0']),
     '-c:a', 'aac', '-ac', '2', '-b:a', '160k',
     '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
     '-f', 'mp4', 'pipe:1',

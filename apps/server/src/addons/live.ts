@@ -33,42 +33,66 @@ export const liveManifest: Manifest = {
 };
 
 /**
- * Kenyan broadcasters that stream live on their official YouTube channels.
+ * Kenyan broadcasters that stream live on their official YouTube channels (checked Dec 2026).
  * `id` is the iptv-org channel id where one exists (so the logo and details come from there);
  * `youtube` is the channel path, by id, which never changes even if the @handle does.
  * To add a channel: open its YouTube page, copy the UC… id from the URL or "Share channel".
+ * Stations that don't broadcast live on YouTube (KTN Home, Y254, Heritage, Ebru, Switch, Kiss,
+ * KTN Burudani, Look, Spark) are left out: there is no public live stream to play.
  */
 const KENYA_YOUTUBE: { id: string; name: string; youtube: string; categories: string[] }[] = [
   { id: 'CitizenTV.ke', name: 'Citizen TV', youtube: 'channel/UChBQgieUidXV1CmDxSdRm3g', categories: ['general', 'news'] },
   { id: 'NTVKenya.ke', name: 'NTV Kenya', youtube: 'channel/UCqBJ47FjJcl61fmSbcadAVg', categories: ['general', 'news'] },
-  { id: 'KTNHome.ke', name: 'KTN Home', youtube: 'channel/UCxwLQ-jZdlaUnk8UER3YnJA', categories: ['entertainment'] }, // "KTN HOME 2": check this is the right one
   { id: 'KTNNews.ke', name: 'KTN News', youtube: 'channel/UCKVsdeoHExltrWMuK0hOWmg', categories: ['news'] },
   { id: 'K24.ke', name: 'K24 TV', youtube: 'channel/UCt3SE-Mvs3WwP7UW-PiFdqQ', categories: ['general', 'news'] },
   { id: 'TV47Kenya.ke', name: 'TV47', youtube: 'channel/UC_zA9UIWE1fB-jfFk_DBSYw', categories: ['general', 'news'] },
   { id: 'KBCChannel1.ke', name: 'KBC Channel 1', youtube: 'channel/UCypNjM5hP1qcUqQZe57jNfg', categories: ['general', 'news'] },
-  { id: 'Y254.ke', name: 'Y254 TV', youtube: 'channel/UCyN7zreAYtk9mRmuCw4ZzHA', categories: ['entertainment', 'music'] },
-  { id: 'HeritageTV.ke', name: 'Heritage TV', youtube: 'channel/UCRoBNnEFKod7W160jJoy2Tg', categories: ['general'] },
-  { id: 'EbruTV.ke', name: 'Ebru TV', youtube: 'channel/UCdYjYt4YGhEbCGMv1fbv0pg', categories: ['general'] },
-  { id: 'SwitchTV.ke', name: 'Switch TV', youtube: 'channel/UCUhrpGr_luwUzVaxiW5Jkhw', categories: ['entertainment'] },
-  { id: 'KissTV.ke', name: 'Kiss TV', youtube: 'channel/UCLGrhz3UascsRUPCiCZYPAw', categories: ['entertainment', 'music'] },
-  { id: 'BTV.ke', name: 'KTN Burudani (BTV)', youtube: 'channel/UC6xAaYm5tm5QanqhSUc5yJQ', categories: ['entertainment'] },
-  { id: 'LookTV.ke', name: 'Look TV', youtube: 'channel/UCU3x6gJviJvqL74TSY7k3bQ', categories: ['entertainment'] }, // check this is the right one
-  { id: 'SparkTV.ke', name: 'Spark TV', youtube: 'channel/UCo4wUlhvdbCQwmRzRE8thrg', categories: ['entertainment'] },
 ];
 const YOUTUBE_BY_CHANNEL = new Map(KENYA_YOUTUBE.map((k) => [k.id, k]));
 
-/** The video id of a YouTube channel's current live broadcast, or null when it isn't live. */
+/** The video id of a YouTube channel's current live broadcast, or null when it isn't live or can't be embedded. */
 const ytLive = new TTLCache<string | null>(5 * 60_000, 100);
 function youtubeLiveId(path: string): Promise<string | null> {
   return ytLive.get(path, async () => {
     const res = await fetch(`https://www.youtube.com/${path}/live`, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en' },
+      // The cookie skips the EU consent page (the server may run in Europe)
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'en', Cookie: 'SOCS=CAI; CONSENT=YES+1' },
       signal: AbortSignal.timeout(10000),
     });
     const html = await res.text();
-    if (!/"isLiveNow":true|"isLive":true/.test(html)) return null;
-    return html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1] ?? null;
+    const id = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([\w-]{11})"/)?.[1];
+    if (!id || /LIVE_STREAM_OFFLINE/.test(html) || /"playableInEmbed":false/.test(html)) return null;
+    return id;
   }).catch(() => null);
+}
+
+/**
+ * Kenya only: hide channels whose streams are down (dead links are common in the public index).
+ * A stream counts as working if its playlist answers; results are kept for 20 minutes.
+ */
+const KENYA_CHECK = new Set(['KE']);
+const alive = new TTLCache<boolean>(20 * 60_000, 3000);
+function streamWorks(s: RawStream): Promise<boolean> {
+  return alive.get(s.url, async () => {
+    const headers: Record<string, string> = { 'User-Agent': s.user_agent || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' };
+    if (s.referrer) headers.Referer = s.referrer;
+    try {
+      const r = await fetch(s.url, { headers, signal: AbortSignal.timeout(8000) });
+      if (!r.ok) { await r.body?.cancel(); return false; }
+      if (!/\.m3u8?(\?|$)/i.test(s.url) && !/mpegurl/i.test(r.headers.get('content-type') ?? '')) { await r.body?.cancel(); return true; }
+      return (await r.text()).trimStart().startsWith('#EXTM3U');
+    } catch { return false; }
+  });
+}
+async function channelWorks(id: string, streams: RawStream[] | undefined): Promise<boolean> {
+  const yt = YOUTUBE_BY_CHANNEL.get(id);
+  const checks = [...(streams ?? []).map(streamWorks), ...(yt ? [youtubeLiveId(yt.youtube).then(Boolean)] : [])];
+  if (!checks.length) return false;
+  // true as soon as any one works
+  return new Promise((resolve) => {
+    let left = checks.length;
+    for (const c of checks) c.then((ok) => { if (ok) resolve(true); else if (--left === 0) resolve(false); });
+  });
 }
 
 interface Channel { id: string; name: string; country: string; categories: string[]; is_nsfw: boolean; closed: string | null; logo?: string; website?: string; network?: string }
@@ -108,6 +132,8 @@ async function load(): Promise<Index> {
       if (c.is_nsfw || c.closed || blocked.has(c.id) || !(byChannel.has(c.id) || yt)) continue;
       index.set(c.id, { ...c, logoUrl: logoBy.get(c.id) ?? c.logo });
     }
+    // Check Kenyan streams in the background so the first Kenya page opens quickly
+    for (const c of index.values()) if (KENYA_CHECK.has(c.country)) void channelWorks(c.id, byChannel.get(c.id));
     return { channels: index, streams: byChannel };
   }) as Promise<Index>;
 }
@@ -143,21 +169,24 @@ const PAGE = 100;
 
 export const liveAddon = new AddonBuilder(liveManifest)
   .catalog(async ({ id, extra }) => {
-    const { channels } = await load();
+    const { channels, streams } = await load();
     const countries = id === 'africa' ? new Set(extra.country ? [extra.country] : AFRICA)
       : id === 'uk' ? new Set(['GB', 'UK'])
       : id === 'us' ? new Set(['US'])
       : extra.country ? new Set([extra.country.toUpperCase()]) : null;
     const q = extra.search?.toLowerCase();
-    const list = [...channels.values()].filter((c) =>
+    let list = [...channels.values()].filter((c) =>
       (!countries || countries.has(c.country))
       && (!extra.genre || c.categories.includes(extra.genre))
       && (!q || c.name.toLowerCase().includes(q)));
+    // Kenyan channels are shown only while at least one of their streams works
+    const checked = await Promise.all(list.map((c) => (KENYA_CHECK.has(c.country) ? channelWorks(c.id, streams.get(c.id)) : true)));
+    list = list.filter((_, i) => checked[i]);
     // Main Kenyan channels first, then channels with logos, then A–Z
     const featured = (c: Channel) => Number(YOUTUBE_BY_CHANNEL.has(c.id));
     list.sort((a, b) => featured(b) - featured(a) || Number(!!b.logoUrl) - Number(!!a.logoUrl) || a.name.localeCompare(b.name));
     const skip = Number(extra.skip ?? 0);
-    return { metas: list.slice(skip, skip + PAGE).map(toPreview), cacheMaxAge: 3600 };
+    return { metas: list.slice(skip, skip + PAGE).map(toPreview), cacheMaxAge: 900 };
   })
   .meta(async ({ id }) => {
     const { channels } = await load();
@@ -166,7 +195,13 @@ export const liveAddon = new AddonBuilder(liveManifest)
   })
   .stream(async ({ id }) => {
     const { streams } = await load();
-    const list = streams.get(id.replace(/^iptv:/, '')) ?? [];
+    const channelId = id.replace(/^iptv:/, '');
+    let list = streams.get(channelId) ?? [];
+    // Kenya: leave out links that are down
+    if (KENYA_CHECK.has(channelId.split('.').pop()?.toUpperCase() ?? '')) {
+      const ok = await Promise.all(list.map(streamWorks));
+      list = list.filter((_, i) => ok[i]);
+    }
     const out: Stream[] = list.map((s) => {
       const request: Record<string, string> = {};
       if (s.referrer) request.Referer = s.referrer;

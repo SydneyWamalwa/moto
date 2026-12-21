@@ -56,6 +56,16 @@ export const useAddons = create<AddonsState>()(persist((set) => ({
 }), {
   name: 'moto.addons',
   version: 3,
+  // Moto's own addons can be switched off but never go missing, even when an older saved or
+  // synced list (from another device or an earlier version) doesn't have them.
+  merge: (persisted, current) => {
+    const state = { ...current, ...(persisted as Partial<AddonsState>) };
+    const list = Array.isArray(state.installed) ? [...state.installed] : [...DEFAULT_ADDONS];
+    for (const d of DEFAULT_ADDONS) {
+      if (d.official && !list.some((a) => a.official === d.official)) list.push({ ...d, addedAt: Date.now() });
+    }
+    return { ...state, installed: list };
+  },
   // v1: subtitles in many languages out of the box — add OpenSubtitles for existing installs.
   migrate: (state, version) => {
     const s = state as AddonsState;

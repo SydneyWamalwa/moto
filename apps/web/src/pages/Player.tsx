@@ -13,8 +13,9 @@ import { useActiveProfile, useProfiles } from '../store/profiles';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchStreams, type SourcedStream } from '../lib/addons';
 import { proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
-import { formatSpeed, formatTime, qualityOf, rankStreams } from '../lib/streams';
+import { browserCanPlay, canDecodeVideo, formatSpeed, formatTime, qualityOf, rankStreams } from '../lib/streams';
 import { QualityBadge } from '../components/StreamList';
+import { MotoLoader } from '../components/Logo';
 import { useShortcutsHelp } from '../components/ShortcutsHelp';
 import { report, type SocialItem } from '../lib/social';
 import {
@@ -33,25 +34,37 @@ const SUB_STYLE = {
 type Source =
   | { kind: 'native'; url: string }
   | { kind: 'hls'; url: string; fallback?: string }
-  | { kind: 'remux'; base: string; duration: number }
+  | { kind: 'remux'; base: string; duration: number; transcode?: boolean; hevc?: boolean }
   | { kind: 'youtube'; id: string };
+
+/** ffmpeg remux URL; `transcode` converts the picture for codecs the browser can't decode. */
+const remuxSrc = (s: { base: string; transcode?: boolean; hevc?: boolean }, t: number) =>
+  `${s.base}/remux?t=${Math.floor(t)}${s.transcode ? '&v=transcode' : s.hevc ? '&tag=hvc1' : ''}`;
 
 interface TorrentStats { peers: number; downloadSpeed: number; progress: number; fileName?: string; webReady?: boolean; canRemux?: boolean; error?: string }
 
 const isHlsUrl = (u: string) => /\.m3u8?(\?|$)/i.test(u) || /\/hls\//i.test(u);
 
-/** Low-latency hls.js tuning: start fast, keep a small forward buffer, adapt quickly. */
+/**
+ * hls.js tuning for smooth live TV: start on a quick estimate, keep ~30 s buffered and stay a few
+ * segments behind the live edge (most channels aren't low-latency HLS, so hugging the edge stalls).
+ */
 const HLS_CONFIG: Partial<Hls['config']> = {
-  lowLatencyMode: true,
+  lowLatencyMode: false,
   enableWorker: true,
   startLevel: -1,
+  startFragPrefetch: true,
   backBufferLength: 30,
-  maxBufferLength: 20,
-  maxMaxBufferLength: 60,
-  liveSyncDurationCount: 3,
-  abrEwmaDefaultEstimate: 3_000_000,
-  manifestLoadingMaxRetry: 3,
-  fragLoadingMaxRetry: 4,
+  maxBufferLength: 30,
+  maxMaxBufferLength: 90,
+  liveSyncDurationCount: 4,
+  liveMaxLatencyDurationCount: 12,
+  abrEwmaDefaultEstimate: 1_500_000,
+  abrBandWidthUpFactor: 0.6,
+  manifestLoadingMaxRetry: 4,
+  levelLoadingMaxRetry: 4,
+  fragLoadingMaxRetry: 6,
+  fragLoadingRetryDelay: 500,
 };
 
 export default function Player() {
@@ -104,6 +117,11 @@ export default function Player() {
   const stream = session?.stream;
   const isLive = session?.meta.type === 'tv' || qualityOf(stream ?? ({} as SourcedStream)) === 'Live';
   const progressId = session?.meta.id;
+  // Loader fill: setup stages before the video starts, then how much is buffered ahead (6 s = full)
+  const STAGES: Record<string, number> = { 'Preparing stream…': 0.08, 'Loading torrent…': 0.16, 'Connecting to peers…': 0.28, 'Checking video format…': 0.45 };
+  const loadProgress = !source
+    ? (STAGES[status] ?? 0.1) + (stats ? Math.min(0.1, stats.peers / 100) : 0)
+    : Math.max(0.5 * Number(time < 1), Math.min(1, Math.max(0, buffered - time) / 6));
 
   // ---------- resolve the stream into something playable ----------
   useEffect(() => {
@@ -128,11 +146,16 @@ export default function Player() {
           if (!alive) return;
           if (st.error) throw new Error(st.error);
           setStats(st);
-          if (!st.webReady && st.canRemux) {
+          // Files the browser can't open (MKV, AVI…) or whose picture it may not decode (HEVC, AV1, 10-bit):
+          // ask ffprobe what's inside, then remux (copy) or convert the picture to H.264.
+          if (st.canRemux && (!st.webReady || !browserCanPlay(stream))) {
+            setStatus('Checking video format…');
             const base = torrentPath(infoHash, stream.fileIdx);
-            const probe = await fetch(`${base}/probe`).then((x) => x.json()).catch(() => ({ duration: 0 }));
+            const probe: { duration?: number; videoCodec?: string; pixFmt?: string } = await fetch(`${base}/probe`).then((x) => x.json()).catch(() => ({}));
             if (!alive) return;
-            setSource({ kind: 'remux', base, duration: probe.duration ?? 0 });
+            const decodable = probe.videoCodec ? canDecodeVideo(probe.videoCodec, probe.pixFmt) : browserCanPlay(stream);
+            if (st.webReady && decodable) setSource({ kind: 'native', url: torrentUrl(s) });
+            else setSource({ kind: 'remux', base, duration: probe.duration ?? 0, transcode: !decodable, hevc: probe.videoCodec === 'hevc' });
           } else {
             setSource({ kind: 'native', url: torrentUrl(s) });
           }
@@ -190,7 +213,7 @@ export default function Player() {
     } else if (source.kind === 'remux') {
       const start = Math.floor(resumeAt);
       setOffset(start);
-      v.src = `${source.base}/remux?t=${start}`;
+      v.src = remuxSrc(source, start);
       void v.play().catch(() => {});
     } else {
       v.src = source.url;
@@ -242,6 +265,53 @@ export default function Player() {
     return () => { for (const [k, fn] of Object.entries(on)) v.removeEventListener(k, fn); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source, offset, stats?.canRemux]);
+
+  // ---------- sound but no picture: the browser can't decode this video codec ----------
+  useEffect(() => {
+    const v = videoRef.current;
+    const hash = stream?.infoHash;
+    if (!v || !hash || !source || isLive || source.kind === 'youtube' || source.kind === 'hls') return;
+    if (source.kind === 'remux' && source.transcode) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (v.videoWidth > 0 || v.readyState < 2) return;
+      if (stats?.canRemux) {
+        setToast('Converting this video so it plays in your browser…');
+        window.setTimeout(() => setToast(null), 4000);
+        setSource({ kind: 'remux', base: torrentPath(hash, stream.fileIdx), duration: source.kind === 'remux' ? source.duration : (Number.isFinite(v.duration) ? v.duration : 0), transcode: true });
+      } else {
+        setError('Your browser can’t show the picture of this video, only the sound. Try another stream, or use the Moto desktop app.');
+      }
+    };
+    const onPlaying = () => { clearTimeout(timer); timer = setTimeout(check, 1500); };
+    v.addEventListener('playing', onPlaying);
+    return () => { clearTimeout(timer); v.removeEventListener('playing', onPlaying); };
+  }, [source, stream, stats?.canRemux, isLive]);
+
+  // ---------- slow or dead torrent: move to the next good source on its own ----------
+  const tried = useRef(new Set<SourcedStream>());
+  const live = useRef({ waiting, stats, time, error });
+  live.current = { waiting, stats, time, error };
+  useEffect(() => {
+    if (!session || !stream || isLive || !(stream.infoHash || stream.torrentUrl)) return;
+    tried.current.add(stream);
+    let since: number | null = null;
+    const t = setInterval(() => {
+      const { waiting: w, stats: st, time: now, error: err } = live.current;
+      if (!w && !err) { since = null; return; }
+      since ??= Date.now();
+      const slow = !st || st.peers === 0 || st.downloadSpeed < 80_000;
+      const limit = err ? 0 : now < 1 ? 25_000 : 20_000; // longer grace at the start (peer discovery)
+      if (!(err || slow) || Date.now() - since < limit) return;
+      const next = session.alternatives.find((s) => !tried.current.has(s) && !s.ytId && !(s.externalUrl && !s.url) && browserCanPlay(s));
+      if (!next) return;
+      clearInterval(t);
+      setToast('That source is slow, switching to a faster one…');
+      window.setTimeout(() => setToast(null), 4000);
+      startPlayback({ ...session, stream: next, startAt: now });
+    }, 2000);
+    return () => clearInterval(t);
+  }, [session, stream, isLive, startPlayback]);
 
   // ---------- save progress ----------
   const nextVideoRef = useRef<{ id: string; season?: number; episode?: number; title?: string }>();
@@ -476,7 +546,7 @@ export default function Player() {
       if (t >= offset && t <= buffered) { v.currentTime = t - offset; return; }
       setOffset(Math.floor(t));
       setTime(t);
-      v.src = `${source.base}/remux?t=${Math.floor(t)}`;
+      v.src = remuxSrc(source, t);
       void v.play().catch(() => {});
       return;
     }
@@ -598,7 +668,7 @@ export default function Player() {
       {(waiting || !source) && !error && source?.kind !== 'youtube' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="flex flex-col items-center gap-3 rounded-2xl bg-black/50 px-6 py-5 backdrop-blur">
-            <Loader2 className="h-10 w-10 animate-spin text-moto-500" />
+            <MotoLoader size={76} progress={loadProgress} />
             <p className="text-sm font-medium">{source ? 'Buffering…' : status}</p>
             {stats && <p className="text-xs text-ink-300">{stats.peers} peers · {formatSpeed(stats.downloadSpeed)}</p>}
           </div>

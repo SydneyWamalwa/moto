@@ -27,3 +27,33 @@ export function Logo({ compact = false }: { compact?: boolean }) {
     </span>
   );
 }
+
+/**
+ * Loading indicator: the Moto logo fills up from the bottom.
+ * Pass `progress` (0–1) to show real progress; leave it out for a looping fill.
+ */
+export function MotoLoader({ size = 84, progress, className = '' }: { size?: number; progress?: number; className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const p = progress === undefined ? undefined : Math.max(0.06, Math.min(1, progress));
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" className={`moto-glow ${className}`} role="progressbar"
+      aria-label="Loading" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p === undefined ? undefined : Math.round(p * 100)}>
+      <defs>
+        <linearGradient id={`g${id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FF5A68" /><stop offset=".55" stopColor="#E5091F" /><stop offset="1" stopColor="#A0000F" />
+        </linearGradient>
+        <clipPath id={`c${id}`}>
+          <rect width="100" height="100" className={p === undefined ? 'moto-fill-loop' : 'moto-fill'} style={p === undefined ? undefined : { transform: `scaleY(${p})` }} />
+        </clipPath>
+      </defs>
+      {/* empty logo */}
+      <rect width="100" height="100" rx="23" fill="#ffffff14" />
+      <g transform="translate(17 17) scale(.66)"><path fillRule="evenodd" fill="#ffffff30" d={FLAME_PATH} /></g>
+      {/* filled part */}
+      <g clipPath={`url(#c${id})`}>
+        <rect width="100" height="100" rx="23" fill={`url(#g${id})`} />
+        <g transform="translate(17 17) scale(.66)"><path fillRule="evenodd" fill="#fff" d={FLAME_PATH} /></g>
+      </g>
+    </svg>
+  );
+}
