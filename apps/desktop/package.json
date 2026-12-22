@@ -1,6 +1,6 @@
 {
   "name": "@moto/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Moto for Windows, macOS and Linux. Bundles the streaming server so torrents play locally.",
   "main": "main.cjs",
@@ -9,7 +9,8 @@
     "dist": "node stage.mjs"
   },
   "dependencies": {
-    "@moto/server": "0.1.0"
+    "@moto/server": "0.1.0",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "electron": "^37.2.0",
@@ -26,7 +27,8 @@
       "main.cjs",
       "preload.cjs",
       "node_modules/**/*",
-      "build/icon.png"
+      "build/icon.png",
+      "build/icon.ico"
     ],
     "extraResources": [
       {
@@ -40,7 +42,8 @@
     },
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": false,
+      "artifactName": "Moto-Setup-Windows.${ext}"
     },
     "linux": {
       "target": [
@@ -54,7 +57,15 @@
       "node_modules/@ffprobe-installer/**"
     ],
     "electronVersion": "37.10.3",
-    "npmRebuild": false
+    "npmRebuild": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "SydneyWamalwa",
+        "repo": "moto",
+        "releaseType": "release"
+      }
+    ]
   },
   "optionalDependencies": {
     "@ffprobe-installer/ffprobe": "^2.1.2",

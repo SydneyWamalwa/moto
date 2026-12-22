@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
   ArrowLeft, Play, Pause, Volume1, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
@@ -95,6 +95,7 @@ export default function Player() {
   const session = usePlayback((s) => s.session);
   const startPlayback = usePlayback((s) => s.start);
   const nav = useNavigate();
+  const loc = useLocation();
   const profile = useActiveProfile();
   const saveProgress = useProfiles((s) => s.saveProgress);
   const addWatchTime = useProfiles((s) => s.addWatchTime);
@@ -349,6 +350,29 @@ export default function Player() {
     v.addEventListener('playing', onPlaying);
     return () => { clearTimeout(timer); v.removeEventListener('playing', onPlaying); };
   }, [source, stream, stats?.canRemux, isLive]);
+
+  /**
+   * Back: stop downloading right away (a detached <video> can keep buffering), then return to the
+   * title's list of sources, on this episode, so another source can be picked.
+   */
+  const leave = () => {
+    const v = videoRef.current;
+    if (v) { v.pause(); v.removeAttribute('src'); v.load(); }
+    hlsRef.current?.destroy();
+    hlsRef.current = null;
+    const fromTitle = (loc.state as { from?: string } | null)?.from === 'title';
+    if (fromTitle && window.history.length > 1) { nav(-1); return; }
+    const m = session?.meta;
+    if (!m || m.type === 'tv' || m.type === 'channel') { nav(-1); return; }
+    const ep = session?.video ? `?video=${encodeURIComponent(session.video.id)}` : '';
+    nav(`/title/${m.type}/${encodeURIComponent(m.id)}${ep}`, { replace: true });
+  };
+
+  // Leaving by any route (the phone or TV remote's Back too): stop the download with the page
+  useEffect(() => {
+    const v = videoRef.current;
+    return () => { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } };
+  }, []);
 
   // ---------- slow or dead torrent: move to the next good source on its own ----------
   const tried = useRef(new Set<SourcedStream>());
@@ -761,7 +785,7 @@ export default function Player() {
       else if (k === 's') { v.pause(); setSharing(true); }
       else if (k === 'i') setShowStats((x) => !x);
       else if (raw === '?') openHelp(true);
-      else if (k === 'escape') { if (episodesOpen) setEpisodesOpen(false); else if (menu) setMenu(false); else if (!document.fullscreenElement) nav(-1); }
+      else if (k === 'escape') { if (episodesOpen) setEpisodesOpen(false); else if (menu) setMenu(false); else if (!document.fullscreenElement) leave(); }
       else handled = false;
       if (handled) e.preventDefault();
       poke();
@@ -848,7 +872,7 @@ export default function Player() {
             <p className="mb-5 text-sm text-ink-300">{error}</p>
             <div className="flex flex-wrap justify-center gap-3">
               {alternatives[0] && <button className="btn-primary" onClick={() => switchStream(alternatives[0])}>Try next stream</button>}
-              <button className="btn-ghost" onClick={() => nav(-1)}>Back</button>
+              <button className="btn-ghost" onClick={leave}>Back</button>
             </div>
           </div>
         </div>
@@ -857,7 +881,7 @@ export default function Player() {
       {/* Top bar */}
       <div className={`safe-top absolute inset-x-0 top-0 bg-gradient-to-b from-black/80 to-transparent p-4 transition-opacity sm:p-6 ${uiVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
         <div className="flex items-center gap-3">
-          <button onClick={() => nav(-1)} className="btn-icon" aria-label="Back"><ArrowLeft /></button>
+          <button onClick={leave} className="btn-icon" aria-label="Back"><ArrowLeft /></button>
           <div className="min-w-0">
             <p className="truncate font-display text-lg font-bold">{title}</p>
             <p className="truncate text-xs text-ink-300">{session.video?.title ?? stream.addonName}</p>

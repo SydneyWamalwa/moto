@@ -121,3 +121,14 @@ export function formatTime(s: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
   return `${h ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(sec).padStart(2, '0')}`;
 }
+
+/**
+ * Order for the stream list: highest quality first (4K, 1080p, 720p, 480p, other), and within each
+ * quality the most peers first. Direct links (no peers to count) come before torrents of the same
+ * quality. The Play button still uses rankStreams, which picks what suits the connection.
+ */
+export function listOrder(streams: SourcedStream[]): SourcedStream[] {
+  const tier = (s: SourcedStream) => { const i = QUALITY_ORDER.indexOf(qualityOf(s)); return i < 0 ? QUALITY_ORDER.length : i; };
+  const peers = (s: SourcedStream) => (isTorrent(s) ? streamHints(s).seeders ?? 0 : Number.MAX_SAFE_INTEGER);
+  return [...streams].sort((a, b) => tier(a) - tier(b) || peers(b) - peers(a));
+}

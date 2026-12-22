@@ -66,3 +66,16 @@ input[type='range'].vol::-moz-range-thumb { height: 14px; width: 14px; border: 0
 input[type='range'].vol:hover::-webkit-slider-thumb, input[type='range'].vol:active::-webkit-slider-thumb { transform: scale(1.2); }
 input[type='range'].vol:focus-visible { outline: none; }
 input[type='range'].vol:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(229, 9, 31, .7); }
+
+/* TV mode (remote control): a big, unmistakable focus ring, no mouse cursor */
+.tv, .tv * { cursor: none !important; }
+.tv :focus { outline: none; }
+.tv :focus-visible, .tv a:focus, .tv button:focus, .tv [tabindex]:focus {
+  outline: 4px solid #f8283b !important;
+  outline-offset: 3px;
+  border-radius: 0.85rem;
+  box-shadow: 0 0 0 8px rgba(248, 40, 59, 0.25);
+  position: relative;
+  z-index: 5;
+}
+.tv a:focus > div:first-child { transform: translateY(-4px) scale(1.04); transition: transform 0.15s; }

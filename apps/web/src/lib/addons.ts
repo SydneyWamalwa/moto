@@ -21,14 +21,26 @@ export function normalizeAddonUrl(input: string) {
   return u;
 }
 
+/**
+ * Addons that the browser can't call (no CORS headers, or plain http on an https page) are asked
+ * through the Moto server instead. Direct first: it's faster and uses the viewer's own connection.
+ */
+const viaServer = (url: string) => `${serverUrl()}/api/addon?url=${encodeURIComponent(url)}`;
+const ours = (url: string) => url.startsWith(serverUrl()) || (typeof location !== 'undefined' && url.startsWith(location.origin));
+const insecureHere = (url: string) => typeof location !== 'undefined' && location.protocol === 'https:' && url.startsWith('http:') && !/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(url);
+
 async function getJson<T>(url: string, timeout = 12000, fresh = false): Promise<T> {
   const hit = respCache.get(url);
   if (hit && Date.now() - hit.at < TTL) return hit.data as Promise<T>;
   // `fresh`: ask the server again rather than trusting the browser's HTTP cache
-  const data = fetch(url, { signal: AbortSignal.timeout(timeout), ...(fresh ? { cache: 'no-cache' as const } : {}) }).then((r) => {
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const once = (u: string) => fetch(u, { signal: AbortSignal.timeout(timeout), ...(fresh ? { cache: 'no-cache' as const } : {}) }).then((r) => {
+    if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { http: true });
     return r.json();
   });
+  const data = ours(url) ? once(url)
+    : insecureHere(url) ? once(viaServer(url))
+    // a network/CORS failure (not an HTTP error from the addon itself): try through the server
+    : once(url).catch((e: Error & { http?: boolean }) => { if (e.http) throw e; return once(viaServer(url)); });
   respCache.set(url, { at: Date.now(), data });
   data.catch(() => respCache.delete(url));
   return data as Promise<T>;
@@ -63,6 +75,17 @@ export async function loadAddons(): Promise<LoadedAddon[]> {
   return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
 }
 
+/** Anime ids (Kitsu, MyAnimeList, AniList, AniDB) are typed 'series'/'movie' by some addons and 'anime' by others. */
+const ANIME_ID = /^(kitsu|mal|anilist|anidb):/;
+/** The type to ask this addon with, or null if it doesn't serve this resource for this id. */
+function typeFor(m: Manifest, resource: string, type: string, id: string): string | null {
+  if (supports(m, resource, type, id)) return type;
+  if (ANIME_ID.test(id) || type === 'anime') {
+    for (const t of type === 'anime' ? ['series', 'movie'] : ['anime']) if (supports(m, resource, t, id)) return t;
+  }
+  return null;
+}
+
 function supports(m: Manifest, resource: string, type: string, id?: string) {
   for (const r of m.resources) {
     const name = typeof r === 'string' ? r : r.name;
@@ -91,11 +114,11 @@ export async function fetchCatalog(addon: LoadedAddon, c: CatalogDef, extra: Rec
 export const browsable = (c: CatalogDef) => !c.extra?.some((e) => e.isRequired) && c.id !== 'search';
 
 export async function fetchMeta(addons: LoadedAddon[], type: string, id: string, preferred?: string): Promise<{ meta: Meta; addon: LoadedAddon } | null> {
-  const candidates = addons.filter((a) => supports(a.manifest, 'meta', type, id));
-  candidates.sort((a, b) => Number(b.manifest.id === preferred) - Number(a.manifest.id === preferred));
-  for (const a of candidates) {
+  const candidates = addons.flatMap((a) => { const t = typeFor(a.manifest, 'meta', type, id); return t ? [{ a, t }] : []; });
+  candidates.sort((x, y) => Number(y.a.manifest.id === preferred) - Number(x.a.manifest.id === preferred));
+  for (const { a, t } of candidates) {
     try {
-      const r = await getJson<{ meta: Meta | null }>(`${a.base}/meta/${type}/${encodeURIComponent(id)}.json`);
+      const r = await getJson<{ meta: Meta | null }>(`${a.base}/meta/${t}/${encodeURIComponent(id)}.json`);
       if (r.meta) return { meta: r.meta, addon: a };
     } catch { /* try next addon */ }
   }
@@ -134,13 +157,13 @@ async function streamsFrom(a: LoadedAddon, type: string, id: string): Promise<St
 /** Ask every stream addon in parallel; stream results in as each addon answers. */
 export async function fetchStreams(addons: LoadedAddon[], type: string, id: string, onPartial?: (s: SourcedStream[]) => void): Promise<SourcedStream[]> {
   const all: SourcedStream[] = [];
-  await Promise.allSettled(addons.filter((a) => supports(a.manifest, 'stream', type, id)).map(async (a) => {
-    const streams = await streamsFrom(a, type, id);
+  await Promise.allSettled(addons.flatMap((a) => { const t = typeFor(a.manifest, 'stream', type, id); return t ? [{ a, t }] : []; }).map(async ({ a, t }) => {
+    const streams = await streamsFrom(a, t, id);
     all.push(...streams.map((s) => ({ ...s, addonName: a.manifest.name, addonId: a.manifest.id })));
     onPartial?.([...all]);
   }));
   // Never remember "nothing found": the next visit asks again (an addon may have been down)
-  if (!all.length) for (const k of [...respCache.keys()]) if (k.includes(`/stream/${type}/${encodeURIComponent(id)}.json`)) respCache.delete(k);
+  if (!all.length) for (const k of [...respCache.keys()]) if (k.includes(`/stream/`) && k.includes(encodeURIComponent(id))) respCache.delete(k);
   return all;
 }
 

@@ -30,7 +30,7 @@ mkdirSync(stage, { recursive: true });
 for (const f of ['main.cjs', 'preload.cjs', 'build']) cpSync(join(here, f), join(stage, f), { recursive: true });
 
 // The server's own dependencies, minus the workspace packages (copied in below)
-const deps = Object.fromEntries(Object.entries(server.dependencies).filter(([n]) => !n.startsWith('@moto/')));
+const deps = Object.fromEntries(Object.entries({ ...server.dependencies, ...desktop.dependencies }).filter(([n]) => !n.startsWith('@moto/')));
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: 'moto-desktop',
   productName: 'Moto',
@@ -44,6 +44,10 @@ writeFileSync(join(stage, 'package.json'), JSON.stringify({
     ...desktop.build,
     directories: { output: join(here, 'out'), buildResources: 'build' },
     extraResources: [{ from: join(root, 'apps/web/dist'), to: 'web' }],
+    // stamps Moto's icon into Moto.exe (runs from the repo, where rcedit is installed)
+    afterPack: join(here, 'afterPack.cjs'),
+    win: { ...desktop.build.win, icon: 'build/icon.ico' },
+    nsis: { installerIcon: 'build/icon.ico', uninstallerIcon: 'build/icon.ico', installerHeaderIcon: 'build/icon.ico', shortcutName: 'Moto' },
   },
 }, null, 2));
 

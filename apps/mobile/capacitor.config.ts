@@ -1,4 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const pkg = JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')) as { version: string };
 
 const config: CapacitorConfig = {
   appId: 'app.moto.mobile',
@@ -13,6 +17,8 @@ const config: CapacitorConfig = {
     androidScheme: 'http',
     cleartext: true,
   },
+  // The site reads this to tell the app's version and offer updates
+  appendUserAgent: `MotoAndroid/${pkg.version}`,
   android: { allowMixedContent: true },
   plugins: {
     StatusBar: { style: 'DARK', backgroundColor: '#07070a', overlaysWebView: false },

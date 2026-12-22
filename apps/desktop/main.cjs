@@ -7,7 +7,7 @@
 // The window shows the hosted Moto (same addons, catalogs and accounts as the website, always up to
 // date) and plays every torrent through the server on this computer. If the hosted site can't be
 // reached, it falls back to the copy of the app bundled here.
-const { app, BrowserWindow, shell, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, shell, Menu, ipcMain, session, dialog } = require('electron');
 const path = require('node:path');
 const net = require('node:net');
 
@@ -61,7 +61,7 @@ async function createWindow() {
     minHeight: 600,
     backgroundColor: '#07070a',
     title: 'Moto',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true },
@@ -77,6 +77,42 @@ async function createWindow() {
 
 // The page asks the preload where this computer's streaming server is
 ipcMain.on('moto:stream-url', (e) => { e.returnValue = localUrl(); });
+ipcMain.on('moto:version', (e) => { e.returnValue = app.getVersion(); });
+
+/**
+ * Updates from GitHub Releases: a new version downloads in the background, then Moto asks to
+ * restart. "Later" installs it the next time Moto closes. Checks at launch and every 6 hours.
+ */
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  let autoUpdater;
+  try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  let asked = false;
+  autoUpdater.on('update-downloaded', async (info) => {
+    if (asked) return;
+    asked = true;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Update ready',
+      message: `Moto ${info.version} is ready to install`,
+      detail: 'Restart Moto to finish updating. If you choose Later, the update installs the next time you close Moto.',
+      buttons: ['Restart now', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (response === 0) setImmediate(() => autoUpdater.quitAndInstall());
+  });
+  autoUpdater.on('error', (e) => console.error('[update]', e?.message ?? e));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  check();
+  setInterval(check, 6 * 60 * 60_000);
+}
+
+// Our own identity on Windows: the taskbar groups, labels and pins Moto as Moto (not "Electron")
+if (process.platform === 'win32') app.setAppUserModelId('app.moto.desktop');
+app.setName('Moto');
 
 app.whenReady().then(async () => {
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
@@ -86,6 +122,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((_wc, _perm, origin) => ours(origin));
   try { await startServer(); } catch (e) { console.error('Moto server failed to start', e); }
   await createWindow();
+  setupUpdates();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) void createWindow(); });
 });
 

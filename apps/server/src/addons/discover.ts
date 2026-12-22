@@ -1,7 +1,8 @@
 import { AddonBuilder, type Meta, type MetaPreview, type Manifest, type Video, type Credit } from '@moto/addon-sdk';
 import { config } from '../config.js';
 import { TTLCache, fetchJson } from '../util/cache.js';
-import { TRAKT_NETWORKS, traktCatalog, traktMeta, traktPeopleCatalog, traktPersonMeta } from './trakt.js';
+import { TRAKT_NETWORKS, traktAfrican, traktCatalog, traktMeta, traktPeopleCatalog, traktPersonMeta } from './trakt.js';
+import { AFRICA_QID, AFRICA_ROWS, africanTitles, mergeById, postersFirst } from './africa.js';
 
 /**
  * Moto Discover — trending, African cinema, "Series on Netflix/Showmax/…", people and full metadata.
@@ -26,7 +27,7 @@ export const PLATFORMS: Record<string, string> = {
   'YouTube Premium': '188',
 };
 
-export const AFRICAN_COUNTRIES = ['NG', 'ZA', 'KE', 'GH', 'EG', 'TZ', 'UG', 'MA', 'SN', 'CM', 'ET', 'RW', 'CI', 'ZW', 'DZ', 'TN'];
+export const AFRICAN_COUNTRIES = Object.keys(AFRICA_QID);
 const REGIONS = ['KE', 'NG', 'ZA', 'GH', 'EG', 'TZ', 'UG', 'MA', 'RW', 'US', 'GB', 'CA', 'FR', 'DE', 'IN'];
 
 const GENRES = ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Family', 'Fantasy', 'History', 'Horror', 'Music', 'Mystery', 'Romance', 'Science Fiction', 'Thriller', 'War', 'Western'];
@@ -37,6 +38,8 @@ const catalogs: Manifest['catalogs'] = types.flatMap((type): Manifest['catalogs'
   { type, id: 'popular', name: 'Popular', extra: [{ name: 'genre', options: GENRES }, { name: 'skip' }] },
   { type, id: 'top_rated', name: 'Top rated', extra: [{ name: 'genre', options: GENRES }, { name: 'skip' }] },
   { type, id: 'african', name: 'Made in Africa', group: 'Africa', extra: [{ name: 'country', options: AFRICAN_COUNTRIES }, { name: 'genre', options: GENRES }, { name: 'skip' }] },
+  ...Object.entries(AFRICA_ROWS).filter(([, r]) => r.types.includes(type))
+    .map(([id, r]) => ({ type, id, name: r.name, group: 'Africa', extra: [{ name: 'skip' }] })),
   {
     type, id: 'platform', name: 'On streaming platforms', group: 'Platforms',
     extra: [{ name: 'provider', isRequired: true, options: Object.keys(discoverSource === 'trakt' ? TRAKT_NETWORKS : PLATFORMS) }, { name: 'region', options: REGIONS }, { name: 'genre', options: GENRES }, { name: 'skip' }],
@@ -256,8 +259,41 @@ async function personMeta(id: string): Promise<Meta | null> {
   };
 }
 
+const AFRICA_PAGE = 40;
+
+/**
+ * African rows: Trakt/TMDB titles first (they come with descriptions and artwork), then the
+ * much deeper Wikidata list, so rows keep going instead of stopping after a dozen titles.
+ */
+async function africanCatalog(type: 'movie' | 'series', id: string, extra: Record<string, string>) {
+  const skip = Math.max(0, Number(extra.skip ?? 0) || 0);
+  const row = AFRICA_ROWS[id];
+  const countries = row ? row.countries : extra.country ? [extra.country.toUpperCase()] : [];
+  const genre = row ? undefined : extra.genre;
+  // A genre filter needs genre data, which only Trakt/TMDB have
+  const fromWikidata = genre ? Promise.resolve([]) : africanTitles(type, countries, row?.era).catch((e) => {
+    console.error('[discover] Wikidata African titles failed:', (e as Error).message);
+    return [] as MetaPreview[];
+  });
+  const fromPrimary = row?.era ? Promise.resolve([]) : primaryAfrican(type, countries.length ? countries : AFRICAN_COUNTRIES, genre).catch(() => [] as MetaPreview[]);
+  const all = mergeById(await fromPrimary, await fromWikidata);
+  return { metas: await postersFirst(all.slice(skip, skip + AFRICA_PAGE)), cacheMaxAge: 6 * 3600 };
+}
+
+async function primaryAfrican(type: 'movie' | 'series', countries: string[], genre?: string): Promise<MetaPreview[]> {
+  if (discoverSource === 'trakt') return traktAfrican(type, countries, genre);
+  if (!config.tmdbKey) return [];
+  const t = type === 'movie' ? 'movie' : 'tv';
+  const with_genres = await genreId(t, genre);
+  const pages = await Promise.all([1, 2, 3, 4, 5].map((page) => tmdb(`/discover/${t}`, {
+    with_origin_country: countries.join('|'), sort_by: 'popularity.desc', with_genres, page,
+  }).catch(() => ({ results: [] }))));
+  return pages.flatMap((d) => (d.results as Raw[]).map((r) => preview(r, type)));
+}
+
 export const discoverAddon = new AddonBuilder(discoverManifest)
   .catalog(async ({ type, id, extra }) => {
+    if ((type === 'movie' || type === 'series') && (id === 'african' || AFRICA_ROWS[id])) return africanCatalog(type, id, extra);
     if (discoverSource === 'trakt') {
       if (type === 'person') return traktPeopleCatalog(id, extra);
       return traktCatalog(type as 'movie' | 'series', id, extra, AFRICAN_COUNTRIES);

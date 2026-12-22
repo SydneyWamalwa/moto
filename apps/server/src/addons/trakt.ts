@@ -110,6 +110,19 @@ export async function traktCatalog(type: 'movie' | 'series', id: string, extra: 
   return { metas: dedupe(rows).map((r) => traktPreview(r, k)), cacheMaxAge: 3600 };
 }
 
+/**
+ * African titles Trakt knows about. Its "popular" list alone returns only a handful once a
+ * country filter is on, so several lists are merged: trending, popular, most watched, most played,
+ * most favourited and anticipated. Each list may fail on its own without losing the others.
+ */
+export async function traktAfrican(type: 'movie' | 'series', countries: string[], genre?: string): Promise<MetaPreview[]> {
+  const k = kindOf(type);
+  const params = { extended: 'full,images', limit: 100, countries: countries.join(',').toLowerCase(), genres: genreSlug(genre) };
+  const paths = ['trending', 'popular', 'watched/all', 'played/all', 'favorited/all', 'watched/yearly', 'anticipated'];
+  const lists = await Promise.all(paths.map((p) => trakt<Raw[]>(`/${k}s/${p}`, params).then((rows) => unwrap(rows, k)).catch(() => [] as Raw[])));
+  return dedupe(lists.flat()).map((r) => traktPreview(r, k));
+}
+
 /** Accepts tt…, trakt:movie:123, trakt:show:123 (and episode ids like tt…:1:2). */
 async function resolve(type: 'movie' | 'series', rawId: string): Promise<{ k: Kind; tid: string } | null> {
   const k = kindOf(type);

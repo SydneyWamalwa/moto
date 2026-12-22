@@ -4,6 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Logo } from './Logo';
 import { useActiveProfile } from '../store/profiles';
 import { Avatar } from './Avatar';
+import { featuredReplay } from '../lib/replay';
+import { BackButton } from './BackButton';
 import { ReplayIcon } from './BrandIcons';
 import { NotificationBell } from './NotificationBell';
 import { useEpisodeWatcher } from '../hooks/useEpisodeWatcher';
@@ -11,6 +13,7 @@ import { useShortcuts } from '../hooks/useShortcuts';
 import { useShortcutsHelp } from './ShortcutsHelp';
 import { useAuth } from '../store/auth';
 import { signOut } from '../lib/sync';
+import { UpdatePrompt } from './UpdatePrompt';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -25,10 +28,14 @@ const NAV = [
   { to: '/open', label: 'Open file', icon: FolderOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
-const MOBILE_NAV = NAV.filter((n) => ['/', '/discover', '/live', '/friends'].includes(n.to));
+const MOBILE_NAV_BASE = NAV.filter((n) => ['/', '/discover', '/live', '/friends'].includes(n.to));
 
 export function Layout() {
   const profile = useActiveProfile();
+  // Replay is in the sidebar only while a recap is being promoted (month end / year end, after real watching)
+  const replayLive = Boolean(profile && featuredReplay(profile.watchLog ?? {}));
+  const navItems = NAV.filter((n) => n.to !== '/replay' || replayLive);
+  const MOBILE_NAV = MOBILE_NAV_BASE;
   const nav = useNavigate();
   const loc = useLocation();
   const [q, setQ] = useState('');
@@ -72,7 +79,7 @@ export function Layout() {
         <button onClick={() => setDrawer(true)} className="btn-icon mb-4 h-11 w-11" aria-label="Open menu" title="Menu (m)"><Menu className="h-5 w-5" /></button>
         <NavLink to="/" className="mb-6"><Logo compact /></NavLink>
         <nav className="flex flex-1 flex-col gap-1">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end} title={label} aria-label={label}
               className={({ isActive }) => `grid h-11 w-11 place-items-center rounded-xl transition ${isActive ? 'bg-moto-600/15 text-moto-500' : 'text-ink-400 hover:bg-white/5 hover:text-white'}`}>
               <Icon className="h-5 w-5" />
@@ -91,7 +98,7 @@ export function Layout() {
           <button onClick={() => setDrawer(false)} className="btn-icon h-10 w-10" aria-label="Close menu"><X className="h-5 w-5" /></button>
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto">
-          {NAV.map(({ to, label, icon: Icon, end }) => (
+          {navItems.map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end}
               className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-3 text-[15px] font-medium transition ${isActive ? 'bg-moto-600/15 text-white' : 'text-ink-300 hover:bg-white/5 hover:text-white'}`}>
               {({ isActive }) => (<>
@@ -139,7 +146,12 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="pb-28 lg:pb-12"><Outlet /></main>
+      <UpdatePrompt />
+      <main className="pb-28 lg:pb-12">
+        {/* opened from a row's "See all": offer the way back */}
+        {(loc.state as { back?: boolean } | null)?.back && <div className="px-4 pb-3 pt-1 sm:px-6 lg:px-8"><BackButton /></div>}
+        <Outlet />
+      </main>
 
       {/* Mobile bottom tabs */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-ink-950/90 backdrop-blur-xl lg:hidden">

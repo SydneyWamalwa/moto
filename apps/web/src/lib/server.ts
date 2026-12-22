@@ -12,7 +12,7 @@ export function serverUrl(): string {
 declare global {
   interface Window {
     /** Set by the Moto desktop app (apps/desktop/preload.cjs). */
-    moto?: { platform: string; desktop: boolean; streamUrl?: string };
+    moto?: { platform: string; desktop: boolean; streamUrl?: string; version?: string; autoUpdate?: boolean };
   }
 }
 

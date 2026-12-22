@@ -4,7 +4,7 @@ import { Play, Plus, Check, Heart, Share2, Youtube, CalendarClock, ChevronDown, 
 import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
-import { rankStreams, isTorrent } from '../lib/streams';
+import { rankStreams, isTorrent, listOrder } from '../lib/streams';
 import { bandwidth, measureBandwidth } from '../lib/network';
 import { prefetchTorrent } from '../lib/server';
 import type { Video } from '../lib/types';
@@ -93,6 +93,8 @@ export default function Detail() {
     ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead while you watch so it plays without stopping.`
     : undefined;
   const best = ranked[0];
+  // what people browse: best quality first, most peers first within it
+  const listed = useMemo(() => listOrder(streams), [streams]);
 
   // Low-latency start: warm up the best torrent as soon as we know it.
   const warmed = useRef<string>();
@@ -107,13 +109,26 @@ export default function Detail() {
       meta, addonId, video: video ?? undefined, stream: s, alternatives: ranked,
       startAt: progress && (!isSeries || progress.videoId === video?.id) ? progress.position : 0,
     });
-    nav('/watch');
+    // The player's Back returns here, to the list of sources
+    nav('/watch', { state: { from: 'title' } });
   };
 
   // ?autoplay=1 from hero "Play" button
   const autoplayed = useRef(false);
   useEffect(() => {
-    if (params.get('autoplay') && best && !streamsLoading && !autoplayed.current) { autoplayed.current = true; play(best); }
+    if (params.get('autoplay') && best && !streamsLoading && !autoplayed.current) {
+      autoplayed.current = true;
+      // Drop ?autoplay first, so coming Back from the player shows the sources instead of replaying a slow one
+      // (rewrites this history entry in place: a router navigation here would cancel the one to the player)
+      const url = new URL(location.href);
+      const [path, query = ''] = url.hash.split('?');
+      const q = new URLSearchParams(query);
+      q.delete('autoplay');
+      if (video) q.set('video', video.id);
+      url.hash = q.size ? `${path}?${q}` : path;
+      window.history.replaceState(window.history.state, '', url);
+      play(best);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [best, streamsLoading]);
 
@@ -199,7 +214,7 @@ export default function Detail() {
             {/* Phones and tablets: streams right under the buttons */}
             <section id="mobile-streams" className="mt-6 scroll-mt-20 rounded-2xl border border-white/10 bg-ink-900/70 p-4 backdrop-blur lg:hidden">
               <h2 className="mb-3 font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : isLive ? 'Live streams' : 'Streams'}</h2>
-              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} note={netNote}
+              <StreamList streams={listed} loading={streamsLoading} onPlay={play} note={netNote}
                 help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </section>
 
@@ -292,7 +307,7 @@ export default function Detail() {
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold">{video ? `S${video.season} · E${video.episode} streams` : 'Streams'}</h2>
               </div>
-              <StreamList streams={ranked} loading={streamsLoading} onPlay={play} note={netNote}
+              <StreamList streams={listed} loading={streamsLoading} onPlay={play} note={netNote}
                 help={isLive ? undefined : { title: meta.name, onTrailer: meta.trailers?.[0] ? () => setTrailer(meta.trailers![0].source) : undefined, onMagnet: play }} />
             </div>
           </aside>

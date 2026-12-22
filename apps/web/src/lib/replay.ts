@@ -120,13 +120,33 @@ export const fmtMinutes = (m: number) => (m >= 120 ? `${Math.round(m / 60).toLoc
 export const fmtHour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' });
 
 /** Which recap to promote on the home screen right now, if any. */
+/** Seconds and titles watched in a period ('2026-11' or '2026'). */
+function periodActivity(log: Record<string, WatchEntry>, period: string) {
+  let seconds = 0;
+  const titles = new Set<string>();
+  for (const e of Object.values(log)) if (e.date.startsWith(period)) { seconds += e.seconds; titles.add(e.id); }
+  return { hours: seconds / 3600, titles: titles.size };
+}
+
+const dismissKey = (period: string) => `moto.replay.dismissed.${period}`;
+export const dismissReplay = (period: string) => localStorage.setItem(dismissKey(period), '1');
+
+/**
+ * The Replay to promote right now, or null. Only at the moments that matter, and only after real watching:
+ *  - year in review: 20 December to 7 January, with at least 5 hours watched that year
+ *  - monthly recap: the 1st to the 3rd of the month, with at least 2 hours or 3 titles last month
+ * A dismissed Replay stays hidden.
+ */
 export function featuredReplay(log: Record<string, WatchEntry>, now = new Date()): string | null {
-  const { months, years } = availablePeriods(log);
-  const year = String(now.getFullYear());
-  if (now.getMonth() === 11 && years.includes(year)) return year; // December: year-end Replay
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
-  if (now.getDate() <= 10 && months.includes(prevKey)) return prevKey; // first 10 days: last month's Replay
-  if (now.getMonth() === 0 && now.getDate() <= 15 && years.includes(String(now.getFullYear() - 1))) return String(now.getFullYear() - 1);
+  const m = now.getMonth(), d = now.getDate();
+  const shown = (p: string) => typeof localStorage === 'undefined' || !localStorage.getItem(dismissKey(p));
+  const yearKey = m === 11 ? String(now.getFullYear()) : m === 0 ? String(now.getFullYear() - 1) : null;
+  if (yearKey && ((m === 11 && d >= 20) || (m === 0 && d <= 7)) && periodActivity(log, yearKey).hours >= 5 && shown(yearKey)) return yearKey;
+  if (d <= 3) {
+    const prev = new Date(now.getFullYear(), m - 1, 1);
+    const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+    const a = periodActivity(log, prevKey);
+    if ((a.hours >= 2 || a.titles >= 3) && shown(prevKey)) return prevKey;
+  }
   return null;
 }

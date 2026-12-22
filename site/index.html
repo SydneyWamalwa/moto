@@ -143,7 +143,8 @@
   .step h3 { font: 700 19px/1.3 var(--display); margin-bottom: 6px; }
   .step p { color: var(--ink-300); font-size: 15px; }
 
-  .help { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 44px; }
+  .help { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
+  @media (max-width: 1100px) and (min-width: 861px) { .help { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 860px) { .help { grid-template-columns: 1fr; } }
   .help .card ol { margin: 12px 0 0 20px; color: var(--ink-300); font-size: 15px; display: grid; gap: 6px; }
   .help .card ol b { color: #fff; }
@@ -190,7 +191,7 @@
 <main class="wrap">
   <div class="hero">
     <div>
-      <span class="eyebrow"><span class="dot"></span>Now on Windows and Android</span>
+      <span class="eyebrow"><span class="dot"></span>Now on Windows, Android and TV</span>
       <h1>Stream <span class="grad">everything.</span><br />Built for Africa.</h1>
       <p class="lede">Movies, series and live TV from across Africa and the world, in one beautiful app. Hundreds of sources for every title, in the language you want, on the internet you have.</p>
       <div class="ctas">
@@ -203,6 +204,11 @@
           <span class="badge">Your device</span>
           <span class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.12c-1.77 0-3.43.38-4.92 1.02L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.6 10.6 0 0 0 1 18h22a10.6 10.6 0 0 0-5.4-8.52ZM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5Z"/></svg></span>
           <span><small>Download for</small><b>Android</b><span class="meta" data-meta="android">Android 5.1 and newer · APK</span></span>
+        </a>
+        <a class="dl" id="dl-tv" href="#tv">
+          <span class="badge">Your device</span>
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8M9 2l3 3 3-3"/></svg></span>
+          <span><small>Get it on</small><b>TV &amp; boxes</b><span class="meta">Android TV, Google TV, Fire TV</span></span>
         </a>
       </div>
       <a class="browser" href="https://moto-orwq.onrender.com" target="_blank" rel="noopener">or watch in your browser, nothing to install
@@ -325,6 +331,15 @@
           <li>Tap <b>Install</b>, then <b>Open</b>.</li>
         </ol>
       </div>
+      <div class="card reveal" id="tv">
+        <div class="fi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8M9 2l3 3 3-3"/></svg></div>
+        <h3>Smart TV &amp; TV box</h3>
+        <ol>
+          <li>On your Android TV, Google TV, Fire TV Stick or TV box, install the free <b>Downloader</b> app (by AFTVnews) from the app store.</li>
+          <li>Open it and enter <b style="white-space:nowrap">moto-orwq.onrender.com/tv</b>. Allow Downloader to <b>install unknown apps</b> if asked.</li>
+          <li>Choose <b>Install</b>. Moto appears on your TV's home screen; use the remote's arrows and OK.</li>
+        </ol>
+      </div>
     </div>
   </section>
 
@@ -338,6 +353,7 @@
     <details class="reveal"><summary>Does Moto save movies on my device?</summary><p>No. Moto only keeps what it needs to play smoothly while you watch, and clears it when you stop.</p></details>
     <details class="reveal"><summary>Will it work on slow or expensive data?</summary><p>Yes. Turn on Data saver in Settings to prefer smaller files and cap live TV at 720p. On weak Wi-Fi, Moto loads ahead so playback doesn't stop.</p></details>
     <details class="reveal"><summary>Do I need a new account on each device?</summary><p>No. Sign in once on each device and your profiles, watchlist and progress are there.</p></details>
+    <details class="reveal"><summary>Does Moto work on Samsung or LG smart TVs?</summary><p>Samsung and LG TVs only install apps from their own stores, and Moto isn't there yet. Plug in any Android TV box or Fire TV Stick and install Moto on it (see above), or open moto-orwq.onrender.com in the TV's web browser.</p></details>
     <details class="reveal"><summary>Is there an iPhone or Mac app?</summary><p>Not yet. On iPhone, iPad and Mac, open Moto in your browser and add it to your home screen.</p></details>
   </section>
 
@@ -373,8 +389,12 @@
 
   // Highlight the download for this device
   const ua = navigator.userAgent;
-  const mine = /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'win' : null;
-  if (mine) {
+  const tv = /\b(AFT\w*|BRAVIA|GoogleTV|Android TV|SmartTV|SMART-TV|Tizen|Web0S|webOS|CrKey)\b/i.test(ua);
+  const mine = tv ? 'tv' : /Android/i.test(ua) ? 'android' : /Windows/i.test(ua) ? 'win' : null;
+  if (mine === 'tv') {
+    const a = document.getElementById('dl-tv');
+    a.classList.add('mine', 'primary'); document.getElementById('dl-win').classList.remove('primary'); a.parentNode.prepend(a);
+  } else if (mine) {
     const a = document.getElementById(`dl-${mine}`);
     const other = document.getElementById(mine === 'win' ? 'dl-android' : 'dl-win');
     a.classList.add('mine', 'primary'); other.classList.remove('primary');

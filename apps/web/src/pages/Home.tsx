@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Puzzle } from 'lucide-react';
 import { useLoadedAddons } from '../hooks/useAddons';
@@ -26,6 +26,21 @@ function kidsExtra(c: CatalogDef): Record<string, string> | null {
   const opt = g?.options?.find((o) => KIDS_GENRES.includes(o));
   return opt ? { genre: opt } : null;
 }
+
+type Section = { key: string; addon: LoadedAddon; catalog: CatalogDef; extra: Record<string, string | undefined>; title?: string };
+/** Free collections (open movies, public-domain classics) go after everything else. */
+const isOpen = (s: Section) => s.addon.manifest.id === 'app.moto.opencinema' || /public[- ]domain|open (movies|cinema)/i.test(s.catalog.name);
+
+const AFRICA_HOME: [string, string][] = [
+  ['movie', 'african'], ['movie', 'africa_new'], ['movie', 'nollywood'], ['series', 'african'],
+  ['movie', 'east_africa'], ['movie', 'south_africa'], ['movie', 'west_africa'], ['movie', 'north_africa'], ['series', 'nollywood'],
+];
+const africaTitle = (c: CatalogDef) => {
+  const kind = c.type === 'movie' ? 'Movies' : 'Series';
+  if (c.id === 'african') return `🌍 Made in Africa · ${kind}`;
+  if (c.id === 'africa_new') return `🌍 ${c.name}`;
+  return `🌍 ${c.name} ${kind.toLowerCase()}`;
+};
 
 export default function Home() {
   const { addons, loading } = useLoadedAddons();
@@ -56,7 +71,7 @@ export default function Home() {
     for (const a of addons) {
       for (const c of a.manifest.catalogs) {
         if (!browsable(c) || c.type === 'tv' || c.type === 'channel') continue;
-        if (a.manifest.id === 'app.moto.discover' && (!useDiscover || ['african', 'upcoming'].includes(c.id))) continue;
+        if (a.manifest.id === 'app.moto.discover' && (!useDiscover || c.group === 'Africa' || c.id === 'upcoming')) continue;
         if (useDiscover && a.manifest.id === 'com.linvo.cinemeta') continue; // avoid duplicate rows
         if (kids) { const e = kidsExtra(c); if (e) out.push({ addon: a, catalog: c, extra: e }); continue; }
         out.push({ addon: a, catalog: c, extra: {} });
@@ -69,7 +84,29 @@ export default function Home() {
   const platformCatalog = discover?.manifest.catalogs.find((c) => c.id === 'platform' && c.type === 'series');
   const platformMovies = discover?.manifest.catalogs.find((c) => c.id === 'platform' && c.type === 'movie');
   const platforms = platformCatalog?.extra?.find((e) => e.name === 'provider')?.options ?? [];
-  const african = discover?.manifest.catalogs.filter((c) => c.id === 'african') ?? [];
+  // The Africa section: the general rows first, then regions. The rest (classics, more series) live in Discover.
+  const african = AFRICA_HOME.flatMap(([type, id]) => discover?.manifest.catalogs.find((c) => c.type === type && c.id === id) ?? []);
+
+  const sections = useMemo(() => {
+    const out: Section[] = [];
+    if (useDiscover && !kids) for (const c of african) out.push({ key: `af/${c.type}/${c.id}`, addon: discover!, catalog: c, extra: {}, title: africaTitle(c) });
+    if (live) out.push({ key: 'live', addon: live, catalog: live.manifest.catalogs[0], extra: kids ? { genre: 'kids' } : {}, title: '📺 Live now across Africa' });
+    for (const r of rows) out.push({ key: `${r.addon.manifest.id}/${r.catalog.type}/${r.catalog.id}`, ...r });
+    return out;
+  }, [rows, african.map((c) => c.id).join(), discover, live, kids, useDiscover]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const setCount = useCallback((key: string, n: number) => setCounts((c) => (c[key] === n ? c : { ...c, [key]: n })), []);
+  // Reorder once, when every row has loaded (or after a few seconds), not as each one arrives
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setSettled(true), 5000); return () => window.clearTimeout(t); }, []);
+  const allIn = sections.length > 0 && sections.every((s) => s.key in counts);
+  const ranked = useMemo(() => {
+    if (!(settled || allIn)) return null;
+    return new Map([...sections].map((s, i) => ({ s, i }))
+      .sort((a, b) => Number(isOpen(a.s)) - Number(isOpen(b.s)) || (counts[b.s.key] ?? -1) - (counts[a.s.key] ?? -1) || a.i - b.i)
+      .map(({ s }, rank) => [s.key, rank]));
+  }, [settled, allIn, sections, counts]);
+  const orderOf = (s: Section, i: number) => ranked?.get(s.key) ?? (isOpen(s) ? 1000 + i : i);
 
   if (!loading && !addons.length) {
     return <EmptyState icon={Puzzle} title="No addons yet" action={<Link to="/addons" className="btn-primary">Browse addons</Link>}>Addons bring catalogs, metadata and streams into Moto. Install a few to get started.</EmptyState>;
@@ -98,17 +135,16 @@ export default function Home() {
         </section>
       )}
 
-      {useDiscover && !kids && african.map((c) => <CatalogRow key={c.type} addon={discover!} catalog={c} title={`🌍 Made in Africa · ${c.type === 'movie' ? 'Movies' : 'Series'}`} />)}
-
       {!kids && <PopularPeople />}
 
-      {live && (
-        <CatalogRow addon={live} catalog={live.manifest.catalogs[0]} extra={kids ? { genre: 'kids' } : {}} title="📺 Live now across Africa" />
-      )}
-
-      {rows.map(({ addon, catalog, extra }) => (
-        <CatalogRow key={`${addon.manifest.id}/${catalog.type}/${catalog.id}`} addon={addon} catalog={catalog} extra={extra} />
-      ))}
+      {/* Catalog rows, fullest first; free/public-domain collections last */}
+      <div className="flex flex-col gap-10">
+        {sections.map((s, i) => (
+          <div key={s.key} style={{ order: orderOf(s, i) }}>
+            <CatalogRow addon={s.addon} catalog={s.catalog} extra={s.extra} title={s.title} onCount={(n) => setCount(s.key, n)} />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

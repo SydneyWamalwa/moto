@@ -1,14 +1,16 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import { ReplayIcon } from './BrandIcons';
 import { useActiveProfile } from '../store/profiles';
-import { featuredReplay, periodLabel } from '../lib/replay';
+import { dismissReplay, featuredReplay, periodLabel } from '../lib/replay';
 
-/** Promotes the latest Replay: last month's in the first days of a month, and the year's in December. */
+/** Promotes a Replay only around month end and year end, after real watching (see featuredReplay). */
 export function ReplayBanner() {
   const profile = useActiveProfile();
+  const [hidden, setHidden] = useState(false);
   const period = profile ? featuredReplay(profile.watchLog ?? {}) : null;
-  if (!period) return null;
+  if (!period || hidden) return null;
   const year = !period.includes('-');
   return (
     <div className="px-4 sm:px-6 lg:px-8">
@@ -21,6 +23,8 @@ export function ReplayBanner() {
           <p className="text-sm text-white/80">Top shows, movies and stars, ready to share.</p>
         </div>
         <ChevronRight className="relative h-6 w-6 transition group-hover:translate-x-1" />
+        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismissReplay(period); setHidden(true); }}
+          className="absolute right-3 top-3 grid h-7 w-7 place-items-center rounded-full bg-black/20 text-white/80 hover:bg-black/40 hover:text-white" aria-label="Hide this Replay"><X className="h-4 w-4" /></button>
       </Link>
     </div>
   );

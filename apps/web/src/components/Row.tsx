@@ -14,12 +14,12 @@ export function ScrollRow({ title, subtitle, href, children, action }: { title: 
     <section className="group/row relative">
       <div className="mb-3 flex items-end justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="min-w-0">
-          <h2 className="h-section truncate">{href ? <Link to={href} className="hover:text-moto-400">{title}</Link> : title}</h2>
+          <h2 className="h-section truncate">{href ? <Link to={href} state={{ back: true }} className="hover:text-moto-400">{title}</Link> : title}</h2>
           {subtitle && <p className="text-xs text-ink-400">{subtitle}</p>}
         </div>
         <div className="flex items-center gap-2">
           {action}
-          {href && <Link to={href} className="text-sm font-medium text-ink-400 hover:text-white">See all</Link>}
+          {href && <Link to={href} state={{ back: true }} className="text-sm font-medium text-ink-400 hover:text-white">See all</Link>}
         </div>
       </div>
       <div className="relative">

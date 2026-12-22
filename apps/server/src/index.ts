@@ -19,6 +19,7 @@ import { subtitlesRouter } from './subtitles/routes.js';
 import { openDb } from './social/db.js';
 import { socialRouter } from './social/routes.js';
 import { adminRouter } from './admin/routes.js';
+import { addonProxyRouter } from './util/addonProxy.js';
 import { officialAddons } from './addons/registry.js';
 
 export async function createApp() {
@@ -69,6 +70,11 @@ export async function createApp() {
   app.use('/api/ratings', ratingsRouter);
   app.use('/api/subtitles', subtitlesRouter);
   app.use('/api/admin', adminRouter(socialDb));
+  app.use('/api/addon', addonProxyRouter);
+  // Short links for typing on a TV remote (e.g. in the Downloader app): the latest Android/TV app and Windows installer
+  const release = 'https://github.com/SydneyWamalwa/moto/releases/latest/download';
+  app.get(['/tv', '/apk'], (_req, res) => res.redirect(302, `${release}/Moto-Android.apk`));
+  app.get('/windows', (_req, res) => res.redirect(302, `${release}/Moto-Setup-Windows.exe`));
   if (socialDb) app.use('/api/social', socialRouter(socialDb));
   else app.use('/api/social', (_req, res) => res.status(501).json({ error: 'Moto Social is not enabled on this server' }));
 

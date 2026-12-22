@@ -4,11 +4,13 @@ import App from './App';
 import './index.css';
 import { clearLoadedAhead } from './lib/loadAhead';
 import { checkLocalStreamer } from './lib/server';
+import { setupTv } from './lib/tv';
 
 // Loaded-ahead video is temporary: clear anything a closed tab or crash left behind
 clearLoadedAhead();
 // Streaming from a Moto app on this computer, if one was set up in Settings and is running
 void checkLocalStreamer();
+setupTv();
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
 
