@@ -472,9 +472,12 @@ export default function Player() {
       if (!w && !err) { since = null; return; }
       if (since === null) probeNext(rankNext(stream, keepUp.current));
       since ??= Date.now();
-      const slow = !st || st.peers === 0 || st.downloadSpeed < 80_000;
-      const limit = err ? 0 : now < 1 ? 25_000 : 20_000; // longer grace at the start (peer discovery)
-      if (!(err || slow) || Date.now() - since < limit) return;
+      // Patient, like Stremio: a source that has peers and is moving data is kept. Switching restarts
+      // peer discovery from zero, so jumping too soon is what made playback feel worse, not better.
+      const dead = !st || st.peers === 0;
+      const crawling = !dead && st!.downloadSpeed < 30_000;
+      const limit = err ? 0 : dead ? (now < 1 ? 40_000 : 25_000) : crawling ? 60_000 : Infinity;
+      if (Date.now() - since < limit) return;
       const next = chooseNext(stream, keepUp.current);
       if (!next) return;
       clearInterval(t);
@@ -504,8 +507,8 @@ export default function Player() {
       setLighter(next);
       if (!next) return;
       if (ratio !== null) reportBandwidth((neededRate(stream, duration || 6600) ?? 0) * ratio);
-      // Switch by itself after ~15 s of struggling, unless they asked to keep full quality
-      if (profile?.prefs.keepQuality || Date.now() - since < 15_000) return;
+      // Switch by itself after ~30 s of struggling, unless they asked to keep full quality
+      if (profile?.prefs.keepQuality || Date.now() - since < 30_000) return;
       clearInterval(t);
       const size = streamHints(next).bytes;
       const q = qualityOf(next) === 'Unknown' ? '' : ` ${qualityOf(next)}`;

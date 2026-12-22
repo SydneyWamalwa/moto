@@ -16,13 +16,16 @@ interface Entry { torrent: Torrent; lastUsed: number; ready: Promise<Torrent> }
 
 /**
  * Wraps WebTorrent with the tuning that makes playback start fast:
- *  - many connections + DHT + uTP + public trackers for quick peer discovery
+ *  - many connections + DHT + public trackers for quick peer discovery
+ *  - peers over TCP, like Stremio's engine. WebTorrent's uTP mode tries each peer over uTP up to
+ *    4 times (5 s timeouts plus 1 s/5 s/15 s backoff) before falling back to TCP, so a peer that
+ *    doesn't answer uTP costs ~40 s: playback crawled at the start and the player gave up on good sources.
  *  - everything deselected; only the file being watched is fetched
  *  - the first and last pieces of a file are marked critical (container headers, mp4 moov atom)
  *  - range reads use createReadStream, which prioritises pieces right at the playhead
  */
 class TorrentEngine {
-  private client = new WebTorrent({ maxConns: 150, dht: true, utp: true, lsd: true, webSeeds: true });
+  private client = new WebTorrent({ maxConns: 150, dht: true, utp: false, lsd: true, webSeeds: true });
   private entries = new Map<string, Entry>();
 
   constructor() {
