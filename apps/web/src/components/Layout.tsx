@@ -13,7 +13,6 @@ import { useShortcuts } from '../hooks/useShortcuts';
 import { useShortcutsHelp } from './ShortcutsHelp';
 import { useAuth } from '../store/auth';
 import { signOut } from '../lib/sync';
-import { UpdatePrompt } from './UpdatePrompt';
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -146,7 +145,6 @@ export function Layout() {
         </div>
       </header>
 
-      <UpdatePrompt />
       <main className="pb-28 lg:pb-12">
         {/* opened from a row's "See all": offer the way back */}
         {(loc.state as { back?: boolean } | null)?.back && <div className="px-4 pb-3 pt-1 sm:px-6 lg:px-8"><BackButton /></div>}

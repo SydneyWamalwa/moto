@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Download, X } from 'lucide-react';
 import { isTv } from '../lib/tv';
 
@@ -9,7 +10,9 @@ import { isTv } from '../lib/tv';
  */
 const REPO = 'SydneyWamalwa/moto';
 const ASSET = { windows: 'Moto-Setup-Windows.exe', android: 'Moto-Android.apk' } as const;
-const CHECK_KEY = 'moto.update.latest';
+// (renamed: the first version cached "0.1.0 is latest" for 6 hours, from before 0.2.0 was published)
+const CHECK_KEY = 'moto.update.latest.v2';
+const CHECK_EVERY = 30 * 60_000;
 const LATER_KEY = 'moto.update.later';
 
 type Shell = { kind: keyof typeof ASSET; version: string } | null;
@@ -38,7 +41,7 @@ export function newer(a: string, b: string) {
 async function latestVersion(): Promise<string | null> {
   try {
     const cached = JSON.parse(localStorage.getItem(CHECK_KEY) ?? 'null') as { at: number; v: string } | null;
-    if (cached && Date.now() - cached.at < 6 * 3600_000) return cached.v;
+    if (cached && Date.now() - cached.at < CHECK_EVERY) return cached.v;
   } catch { /* ignore */ }
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
@@ -54,20 +57,27 @@ async function latestVersion(): Promise<string | null> {
 
 export function UpdatePrompt() {
   const [offer, setOffer] = useState<{ kind: keyof typeof ASSET; version: string } | null>(null);
+  const { pathname } = useLocation();
 
   useEffect(() => {
     const shell = detect();
     if (!shell) return;
     let live = true;
-    void latestVersion().then((v) => {
+    const check = () => void latestVersion().then((v) => {
       if (!live || !v || !newer(v, shell.version)) return;
       if (sessionStorage.getItem(LATER_KEY) === v) return;
       setOffer({ kind: shell.kind, version: v });
     });
-    return () => { live = false; };
+    check();
+    // Apps stay open for days: check again when they come back to the front, and every half hour
+    const onShow = () => { if (document.visibilityState === 'visible') check(); };
+    document.addEventListener('visibilitychange', onShow);
+    const t = window.setInterval(check, CHECK_EVERY);
+    return () => { live = false; document.removeEventListener('visibilitychange', onShow); window.clearInterval(t); };
   }, []);
 
-  if (!offer) return null;
+  // Not over a film that's playing; it appears again on the next screen
+  if (!offer || pathname === '/watch') return null;
   const later = () => { sessionStorage.setItem(LATER_KEY, offer.version); setOffer(null); };
   const href = `https://github.com/${REPO}/releases/latest/download/${ASSET[offer.kind]}`;
 

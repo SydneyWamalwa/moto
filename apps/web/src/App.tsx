@@ -6,6 +6,7 @@ import { useProfiles } from './store/profiles';
 import Home from './pages/Home';
 import { ShortcutsHelp } from './components/ShortcutsHelp';
 import { AuthGate } from './components/AuthGate';
+import { UpdatePrompt } from './components/UpdatePrompt';
 
 const Discover = lazy(() => import('./pages/Discover'));
 const Admin = lazy(() => import('./pages/Admin'));
@@ -38,6 +39,8 @@ export default function App() {
   return (
     // Hash routing works everywhere: web, Electron (file://) and Capacitor.
     <HashRouter>
+      {/* Above the sign-in gate, so an old app hears about updates on every screen */}
+      <UpdatePrompt />
       <AuthGate>
       <Suspense fallback={<Fallback />}>
         <Routes>
