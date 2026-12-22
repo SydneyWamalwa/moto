@@ -134,6 +134,8 @@ export default function Player() {
   const [offset, setOffset] = useState(0); // remux mode: seconds skipped server-side
   const [speed, setSpeed] = useState(1);
   const [showStats, setShowStats] = useState(false);
+  /** How long this stream took from choosing it to the first frame, shown in Stream stats. */
+  const startClock = useRef<{ at: number; took: number | null }>({ at: performance.now(), took: null });
   const [toast, setToast] = useState<string | null>(null);
   const openHelp = useShortcutsHelp((s) => s.set);
   const helpOpen = useShortcutsHelp((s) => s.open);
@@ -162,6 +164,7 @@ export default function Player() {
     if (!stream) return;
     let alive = true;
     setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true);
+    startClock.current = { at: performance.now(), took: null };
     setProbe(null); setAudioIdx(undefined); audioPick.current = undefined;
     // stop what was playing (another episode or source) while the new one loads
     const old = videoRef.current;
@@ -307,7 +310,10 @@ export default function Player() {
       play: () => setPlaying(true),
       pause: () => setPlaying(false),
       waiting: () => setWaiting(true),
-      playing: () => { setWaiting(false); setError(null); },
+      playing: () => {
+        setWaiting(false); setError(null);
+        if (startClock.current.took === null) startClock.current.took = (performance.now() - startClock.current.at) / 1000;
+      },
       canplay: () => setWaiting(false),
       timeupdate: () => setTime(v.currentTime + (remux ? offset : 0)),
       durationchange: () => setDuration(remux ? (source as { duration: number }).duration : v.duration),
@@ -962,6 +968,7 @@ export default function Player() {
         <div className="absolute left-4 top-24 z-10 w-64 rounded-xl bg-black/75 p-3 font-mono text-[11px] leading-relaxed text-ink-300 backdrop-blur sm:left-6">
           <p className="mb-1 font-sans text-xs font-bold text-white">Stream stats <span className="font-normal text-ink-400">(i to close)</span></p>
           <p>source: {source?.kind}{stream.infoHash ? ' · p2p' : ''}</p>
+          <p className="text-white">started in: {startClock.current.took === null ? 'starting…' : `${startClock.current.took.toFixed(1)} s`}</p>
           {stats && <><p>peers: {stats.peers}</p><p>speed: {formatSpeed(stats.downloadSpeed)}</p><p>cached: {Math.round((stats.progress ?? 0) * 100)}%</p>{stats.fileName && <p className="truncate">file: {stats.fileName}</p>}</>}
           <p>buffer ahead: {Math.max(0, buffered - time).toFixed(1)}s</p>
           {videoRef.current?.videoHeight ? <p>resolution: {videoRef.current.videoWidth}×{videoRef.current.videoHeight}</p> : null}
@@ -1131,6 +1138,7 @@ export default function Player() {
                         {SPEEDS.map((x) => <button key={x} onClick={() => changeSpeed(0, x)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${speed === x ? 'bg-moto-600' : 'bg-white/10 hover:bg-white/15'}`}>{x}×</button>)}
                       </div>
                     </>)}
+                    <button onClick={() => { setShowStats((x) => !x); setMenu(false); }} className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-white/10">{showStats ? 'Hide' : 'Show'} stream stats <span className="text-xs text-ink-400">(i)</span></button>
                     {alternatives.length > 0 && (<>
                       <p className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-ink-400">Other sources</p>
                       {alternatives.map((s, i) => (

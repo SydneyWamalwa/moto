@@ -95,6 +95,7 @@ torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
   if (req.method === 'HEAD') return res.end();
 
   const stream = file.createReadStream({ start, end });
+  stream.once('data', () => engine.firstByte(t));
   req.on('close', () => stream.destroy());
   try { await pipeline(stream, res); } catch { /* client seeked or closed: normal */ }
 });

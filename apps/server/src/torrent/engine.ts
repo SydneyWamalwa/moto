@@ -62,6 +62,7 @@ class TorrentEngine {
     ];
     const existing = key ? await this.client.get(key) : null;
     const torrent = existing ?? this.client.add(this.toId(input), { path: config.cacheDir, announce, deselect: true });
+    if (!existing) this.timeStart(torrent);
 
     const ready = new Promise<Torrent>((resolve, reject) => {
       if (torrent.ready) return resolve(torrent);
@@ -85,6 +86,27 @@ class TorrentEngine {
     this.entries.set(waitHash, entry);
     ready.catch(() => { this.entries.delete(waitHash); torrent.destroy(); });
     return ready;
+  }
+
+  /**
+   * Log how long a new torrent takes to get going (first peer, file list, first video data), so
+   * start-up time on real torrents shows in the server logs (on Render: the Logs tab).
+   */
+  private started = new WeakMap<Torrent, { at: number; firstByte?: boolean }>();
+  private timeStart(t: Torrent) {
+    const at = Date.now();
+    this.started.set(t, { at });
+    const secs = () => ((Date.now() - at) / 1000).toFixed(1);
+    const label = () => (t.name ? `"${t.name.slice(0, 60)}"` : (t.infoHash ?? '').slice(0, 8));
+    t.once('wire', () => console.log(`[torrent] ${label()}: first peer after ${secs()} s`));
+    t.once('ready', () => console.log(`[torrent] ${label()}: file list after ${secs()} s (${t.numPeers} peers)`));
+  }
+  /** Called when video data first leaves for a player. */
+  firstByte(t: Torrent) {
+    const s = this.started.get(t);
+    if (!s || s.firstByte) return;
+    s.firstByte = true;
+    console.log(`[torrent] "${(t.name ?? '').slice(0, 60)}": first video data sent after ${((Date.now() - s.at) / 1000).toFixed(1)} s (${t.numPeers} peers, ${Math.round(t.downloadSpeed / 1024)} KB/s)`);
   }
 
   private async touch(infoHash: string) {
