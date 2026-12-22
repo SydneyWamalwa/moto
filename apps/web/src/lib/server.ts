@@ -22,9 +22,13 @@ declare global {
  * far faster than a shared cloud server. Everything else (addons, catalogs, live TV) stays on serverUrl().
  */
 let localAlive = false;
+/** The desktop app's own streaming server answered (null: not checked yet). */
+let desktopAlive: boolean | null = null;
+
 export function streamUrl(): string {
   const desktop = typeof window !== 'undefined' ? window.moto?.streamUrl : undefined;
-  if (desktop) return desktop.replace(/\/+$/, '');
+  // If the app's built-in server isn't running, play through the cloud rather than fail
+  if (desktop && desktopAlive !== false) return desktop.replace(/\/+$/, '');
   const local = useSettings.getState().streamUrl.trim().replace(/\/+$/, '');
   if (local && localAlive) return local;
   return serverUrl();
@@ -46,6 +50,12 @@ async function isMoto(url: string, timeout = 1500) {
 
 /** Re-check the saved local server (app start, and before playing). Falls back to the cloud quietly. */
 export async function checkLocalStreamer(): Promise<boolean> {
+  const desktop = typeof window !== 'undefined' ? window.moto?.streamUrl : undefined;
+  if (desktop) {
+    desktopAlive = await isMoto(desktop.replace(/\/+$/, ''), 3000);
+    if (!desktopAlive) console.error('[moto] the app\'s streaming server is not answering; using the cloud server');
+    return desktopAlive;
+  }
   const saved = useSettings.getState().streamUrl.trim().replace(/\/+$/, '');
   localAlive = saved ? await isMoto(saved) : false;
   return localAlive;

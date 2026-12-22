@@ -176,7 +176,7 @@ export default function Player() {
 
         let infoHash = stream.infoHash;
         // Moto app on this computer (set up in Settings): use it if it's running, else the cloud server
-        if ((infoHash || stream.torrentUrl) && useSettings.getState().streamUrl) await checkLocalStreamer();
+        if ((infoHash || stream.torrentUrl) && (useSettings.getState().streamUrl || window.moto?.streamUrl)) await checkLocalStreamer();
         if (!infoHash && stream.torrentUrl) {
           setStatus('Loading torrent…');
           infoHash = (await resolveTorrentUrl(stream.torrentUrl)).infoHash;
