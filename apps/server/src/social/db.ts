@@ -79,7 +79,16 @@ CREATE TABLE IF NOT EXISTS now_playing (
 `;
 
 function wrap(client: Client, remote: boolean): DB {
-  const exec = (sql: string, args: InValue[]) => client.execute({ sql, args });
+  // Turso is reached over the network: retry brief connection drops (e.g. after the free server wakes up)
+  const transient = (e: unknown) => /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|network|timed? ?out/i.test(String((e as Error)?.message ?? e) + String((e as { cause?: Error })?.cause?.message ?? ''));
+  const exec = async (sql: string, args: InValue[]) => {
+    for (let attempt = 0; ; attempt++) {
+      try { return await client.execute({ sql, args }); } catch (e) {
+        if (!remote || attempt >= 2 || !transient(e)) throw e;
+        await new Promise((r) => setTimeout(r, 300 * 3 ** attempt));
+      }
+    }
+  };
   const rows = <T>(rs: Awaited<ReturnType<typeof exec>>) => rs.rows.map((r) => Object.fromEntries(rs.columns.map((c, i) => [c, r[i]])) as T);
   return {
     remote,

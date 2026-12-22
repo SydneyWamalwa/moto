@@ -310,8 +310,9 @@ export function socialRouter(db: DB) {
   }));
 
   // Database hiccups (e.g. the cloud database is briefly unreachable) → a clean 503, not a crash.
-  r.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[social]', err.message);
+  r.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
+    const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+    console.error(`[social] ${req.method} ${req.path} failed: ${err.message}${cause ? ` (${cause.code ?? cause.message})` : ''}`);
     res.status(503).json({ error: 'Moto Social is having trouble reaching its database. Try again in a moment.' });
   });
 
