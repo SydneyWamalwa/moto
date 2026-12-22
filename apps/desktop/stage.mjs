@@ -11,6 +11,7 @@ import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } fr
 import { execSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 
 const here = import.meta.dirname;
 const root = resolve(here, '../..');
@@ -61,7 +62,23 @@ for (const [pkg, dir] of [[server, 'apps/server'], [sdk, 'packages/addon-sdk']])
   writeFileSync(join(dest, 'package.json'), JSON.stringify({ ...pkg, devDependencies: undefined, scripts: undefined }, null, 2));
   cpSync(join(root, dir, 'dist'), join(dest, 'dist'), { recursive: true });
 }
+// …and listed as dependencies: electron-builder only packs what package.json depends on, so
+// without this Moto 0.2.0 shipped without its streaming server
+const stagePkg = read(join(stage, 'package.json'));
+stagePkg.dependencies = { ...stagePkg.dependencies, [server.name]: server.version, [sdk.name]: sdk.version };
+writeFileSync(join(stage, 'package.json'), JSON.stringify(stagePkg, null, 2));
 
 const args = process.argv.slice(2).join(' ');
 execSync(`npx electron-builder --projectDir "${stage}" --publish never ${args}`, { cwd: root, stdio: 'inherit' });
+// Never ship an app that can't stream: the packed app must contain the server and its entry file
+for (const dir of ['win-unpacked/resources', 'linux-unpacked/resources', 'mac/Moto.app/Contents/Resources']) {
+  const asarFile = join(here, 'out', dir, 'app.asar');
+  if (!existsSync(asarFile)) continue;
+  const { listPackage } = createRequire(import.meta.url)('@electron/asar');
+  const files = listPackage(asarFile).map((f) => f.replace(/\\/g, '/'));
+  for (const need of ['/node_modules/@moto/server/dist/index.js', '/node_modules/@moto/addon-sdk/package.json', '/node_modules/electron-updater/package.json']) {
+    if (!files.includes(need)) throw new Error(`The packed app is missing ${need} (${asarFile})`);
+  }
+  console.log('Checked', dir, ': server, SDK and updater are packed');
+}
 console.log('Installers are in', join(here, 'out'));
