@@ -4,7 +4,7 @@ import { Play, Plus, Check, Heart, Share2, Youtube, CalendarClock, ChevronDown, 
 import { useLoadedAddons } from '../hooks/useAddons';
 import { useAsync } from '../hooks/useAsync';
 import { fetchMeta, fetchStreams, type SourcedStream } from '../lib/addons';
-import { rankStreams, isTorrent, listOrder } from '../lib/streams';
+import { rankStreams, isTorrent, listOrder, runtimeSeconds } from '../lib/streams';
 import { bandwidth, measureBandwidth } from '../lib/network';
 import { prefetchTorrent } from '../lib/server';
 import type { Video } from '../lib/types';
@@ -88,7 +88,9 @@ export default function Detail() {
   const [bw, setBw] = useState<number | undefined>(() => bandwidth());
   useEffect(() => { void measureBandwidth().then(setBw); }, [streamId]);
   const prefQuality = profile?.prefs.quality ?? '1080p';
-  const ranked = useMemo(() => rankStreams(streams, prefQuality, { bandwidth: bw }), [streams, prefQuality, bw]);
+  const keepQuality = profile?.prefs.keepQuality ?? false;
+  const runtimeSec = runtimeSeconds(meta?.runtime, type);
+  const ranked = useMemo(() => rankStreams(streams, prefQuality, { bandwidth: bw, runtimeSec, keepQuality }), [streams, prefQuality, bw, runtimeSec, keepQuality]);
   const netNote = bw !== undefined && bw < 6e6
     ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead while you watch so it plays without stopping.`
     : undefined;
@@ -116,7 +118,7 @@ export default function Detail() {
   // ?autoplay=1 from hero "Play" button
   const autoplayed = useRef(false);
   useEffect(() => {
-    if (params.get('autoplay') && best && !streamsLoading && !autoplayed.current) {
+    if (params.get('autoplay') && meta && best && !streamsLoading && !autoplayed.current) {
       autoplayed.current = true;
       // Drop ?autoplay first, so coming Back from the player shows the sources instead of replaying a slow one
       // (rewrites this history entry in place: a router navigation here would cancel the one to the player)
@@ -130,7 +132,7 @@ export default function Detail() {
       play(best);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [best, streamsLoading]);
+  }, [best, streamsLoading, meta]);
 
   const [trailer, setTrailer] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);

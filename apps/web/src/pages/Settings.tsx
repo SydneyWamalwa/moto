@@ -54,6 +54,7 @@ export default function Settings() {
           </select>
         </Field>
         <Toggle label="Autoplay next episode" value={p.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
+        <Toggle label="Keep full quality on slow internet" hint="Off: Moto plays a lighter version when your connection can't keep up, so it doesn't stop. On: it keeps your chosen quality and waits to load instead." value={p.keepQuality ?? false} onChange={(v) => setPrefs({ keepQuality: v })} />
         <Toggle label="Data saver" hint="Prefer 720p and below, cap live TV at 720p, and don't load movies ahead while playing." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
       </Section>
 

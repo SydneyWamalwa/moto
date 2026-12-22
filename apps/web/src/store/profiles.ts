@@ -64,6 +64,8 @@ export interface Profile {
     audioLang?: string;
     region: string;
     reduceData: boolean;
+    /** Keep the chosen quality on a slow connection (wait to load) instead of a lighter file. */
+    keepQuality?: boolean;
   };
 }
 

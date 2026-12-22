@@ -62,7 +62,8 @@ const riskyCodec = (s: SourcedStream) => /\b(x265|h\.?265|hevc|av1)\b|10.?bit/i.
  *  4. direct/HLS before P2P (no peer discovery delay)
  *  5. on a slow connection (same quality): MP4/WebM files, which Moto can save ahead on the device,
  *     then smaller files; otherwise more seeders
- * The quality itself is never lowered for a slow connection: Moto loads ahead instead.
+ * When the connection is known, files it can keep up with come first (the best quality that fits),
+ * unless the person chose to keep full quality and wait.
  */
 /** Dubbed or foreign-language release with no English audio (Torrentio lists audio languages as flags). */
 function foreignOnly(s: SourcedStream): boolean {
@@ -76,7 +77,30 @@ function foreignOnly(s: SourcedStream): boolean {
 /** The file plays without conversion (MP4/WebM), so it can be loaded ahead while playing. */
 export const webReadyFile = (s: SourcedStream) => /\.(mp4|m4v|webm)\b/i.test(`${s.behaviorHints?.filename ?? ''} ${s.title ?? ''}`) || /\bYTS\b/.test(s.title ?? '');
 
-export function rankStreams(streams: SourcedStream[], preferred: Quality, net: { bandwidth?: number } = {}) {
+/** Typical bitrates (bits/s) when a file's size isn't listed. */
+const TYPICAL_RATE: Partial<Record<Quality, number>> = { '4K': 16e6, '1080p': 5e6, '720p': 2.5e6, '480p': 1.2e6, SD: 1e6 };
+
+/** "2h 10min", "45 min", "132" (minutes) → seconds. */
+export function runtimeSeconds(runtime?: string | number, type?: string): number {
+  if (typeof runtime === 'number' && runtime > 0) return runtime * 60;
+  const t = String(runtime ?? '');
+  const h = Number(t.match(/(\d+)\s*h/i)?.[1] ?? 0);
+  const m = Number(t.match(/(\d+)\s*m/i)?.[1] ?? (/^\s*\d+\s*$/.test(t) ? t : 0));
+  const secs = (h * 60 + m) * 60;
+  return secs > 300 ? secs : type === 'series' ? 45 * 60 : 110 * 60;
+}
+
+/** Roughly how fast the connection must be (bits/s) to play this file without stopping. */
+export function neededRate(s: SourcedStream, runtimeSec: number): number | undefined {
+  const bytes = streamHints(s).bytes;
+  if (bytes && runtimeSec > 0) return (bytes * 8) / runtimeSec;
+  return TYPICAL_RATE[qualityOf(s)];
+}
+
+/** Usable share of the measured speed: torrents and conversion need some headroom. */
+export const HEADROOM = 0.8;
+
+export function rankStreams(streams: SourcedStream[], preferred: Quality, net: { bandwidth?: number; runtimeSec?: number; keepQuality?: boolean } = {}) {
   const pIdx = QUALITY_ORDER.indexOf(preferred);
   const dist = (q: Quality) => {
     const i = QUALITY_ORDER.indexOf(q);
@@ -87,11 +111,25 @@ export function rankStreams(streams: SourcedStream[], preferred: Quality, net: {
   // Torrents with very few seeders crawl: rank them after healthy ones of any nearby quality
   const healthy = (s: SourcedStream) => !isTorrent(s) || (streamHints(s).seeders ?? 10) >= 10;
   const slow = net.bandwidth !== undefined && net.bandwidth < 6e6;
+  // Fit to the connection: what it can keep up with first; if nothing fits, the lightest first
+  const adapt = net.bandwidth !== undefined && !net.keepQuality && !(preferred === 'Live');
+  const runtime = net.runtimeSec ?? 110 * 60;
+  const rate = new Map(streams.map((s) => [s, neededRate(s, runtime)]));
+  const budget = (net.bandwidth ?? Infinity) * HEADROOM;
+  const fits = (s: SourcedStream) => (rate.get(s) ?? 0) <= budget;
   return [...streams].sort((a, b) => {
     const c = Number(playable.get(b)) - Number(playable.get(a));
     if (c) return c;
     const h = Number(healthy(b)) - Number(healthy(a));
     if (h) return h;
+    if (adapt) {
+      const f = Number(fits(b)) - Number(fits(a));
+      if (f) return f;
+      if (!fits(a) && !fits(b)) {
+        const ra = rate.get(a) ?? Infinity, rb = rate.get(b) ?? Infinity;
+        if (Math.min(ra, rb) < Math.max(ra, rb) * 0.85) return ra - rb;
+      }
+    }
     const d = dist(qualityOf(a)) - dist(qualityOf(b));
     if (d) return d;
     // Same quality: releases in English (or with English audio) before dubbed/foreign-only ones

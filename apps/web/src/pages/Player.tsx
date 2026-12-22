@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Hls, { type Level } from 'hls.js';
 import {
-  ArrowLeft, Play, Pause, Volume1, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
+  ArrowLeft, Play, Pause, Zap, Volume1, Volume2, VolumeX, Maximize, Minimize, RotateCcw, RotateCw, Settings2,
   PictureInPicture2, SkipForward, ListVideo, Loader2, Download, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
 } from 'lucide-react';
 import { ShareSheet } from '../components/ShareSheet';
@@ -14,7 +14,7 @@ import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchStreams, type SourcedStream } from '../lib/addons';
 import { useSettings } from '../store/settings';
 import { checkLocalStreamer, proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
-import { browserCanPlay, canDecodeVideo, formatSpeed, formatTime, qualityOf, rankStreams, streamHints } from '../lib/streams';
+import { HEADROOM, browserCanPlay, isTorrent as isTorrentStream, canDecodeVideo, formatBytes, formatSpeed, formatTime, neededRate, qualityOf, rankStreams, runtimeSeconds, streamHints } from '../lib/streams';
 import { bandwidth, constrained, reportBandwidth } from '../lib/network';
 import { CHUNK, LoadAhead, loadAheadAvailable, type LoadAheadStatus } from '../lib/loadAhead';
 import { QualityBadge } from '../components/StreamList';
@@ -374,6 +374,91 @@ export default function Player() {
     return () => { if (v) { v.pause(); v.removeAttribute('src'); v.load(); } };
   }, []);
 
+  // ---------- connection slower than the film: play a lighter version instead of stopping ----------
+  /** How many seconds of film arrive per second (1 = just keeps up), measured over the last ~30 s. */
+  const keepUp = useRef<number | null>(null);
+  /** Seconds left of the "loading ahead" wait (0 when not waiting). */
+  const holdRef = useRef(0);
+  useEffect(() => {
+    keepUp.current = null;
+    const v = videoRef.current;
+    if (!v || !source || isLive) return;
+    const samples: { t: number; end: number }[] = [];
+    const t = setInterval(() => {
+      // the buffered range that holds the playhead: its end moves as fast as the film arrives
+      let end = -1;
+      for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5 && v.buffered.end(i) >= v.currentTime) end = v.buffered.end(i);
+      if (!v.played.length) return; // still starting (finding peers): the dead-source check handles that
+      const now = performance.now() / 1000;
+      if (end < 0 || (samples.length && end < samples[samples.length - 1].end - 1)) { samples.length = 0; return; } // seeked
+      samples.push({ t: now, end });
+      while (samples.length > 2 && now - samples[0].t > 30) samples.shift();
+      const first = samples[0];
+      // Only judge once enough time has passed, and not when the buffer is simply full (browser stops loading)
+      if (now - first.t >= 20 && end - v.currentTime < 120) keepUp.current = (end - first.end) / (now - first.t);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [source, isLive]);
+
+  /**
+   * What to play instead of a struggling source. Never a heavier file. A busy swarm matters most
+   * (a source with 1 peer crawls on any connection); when the connection itself is the limit
+   * (ratio = film-seconds arriving per second), the best quality it can keep up with.
+   * lighterOnly: only files clearly smaller than the current one.
+   */
+  const rankNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false) => {
+    if (!session) return [];
+    const runtime = duration > 0 ? duration : runtimeSeconds(session.meta.runtime, session.meta.type);
+    const curRate = neededRate(current, runtime) ?? Infinity;
+    const limit = lighterOnly ? curRate * 0.8 : curRate * 1.05;
+    const budget = ratio !== null && Number.isFinite(curRate) ? curRate * ratio * HEADROOM : Infinity;
+    const seeds = (s: SourcedStream) => (isTorrentStream(s) ? streamHints(s).seeders ?? 5 : 1000);
+    const tier = (s: SourcedStream) => { const n = seeds(s); return n >= 50 ? 3 : n >= 15 ? 2 : n >= 5 ? 1 : 0; };
+    const cands = session.alternatives
+      .filter((s) => s !== current && !tried.current.has(s) && !s.ytId && !(s.externalUrl && !s.url) && browserCanPlay(s))
+      .map((s) => ({ s, r: neededRate(s, runtime) ?? curRate }))
+      .filter((x) => x.r <= limit);
+    cands.sort((x, y) => {
+      const fx = Number(x.r <= budget), fy = Number(y.r <= budget);
+      if (fx !== fy) return fy - fx; // keeps up with this connection
+      const t = tier(y.s) - tier(x.s); // healthy swarm
+      if (t) return t;
+      const k = Number(qualityOf(x.s) === 'Unknown') - Number(qualityOf(y.s) === 'Unknown'); // a labelled release
+      if (k) return k;
+      if (fx && fy) return y.r - x.r; // both fit: the better picture
+      if (!fx && !fy && Math.min(x.r, y.r) < Math.max(x.r, y.r) * 0.85) return x.r - y.r; // neither fits: the lighter
+      return seeds(y.s) - seeds(x.s);
+    });
+    return cands.map((c) => c.s);
+  }, [session, duration]);
+
+  /**
+   * Listed seeder counts are often stale, so the next few candidates are tried for real while the
+   * current one struggles: each joins its swarm (metadata and peers only, no video data), and the
+   * switch goes to whichever actually has peers.
+   */
+  const swarm = useRef(new Map<SourcedStream, { peers: number; speed: number; at: number }>());
+  const probeNext = useCallback((list: SourcedStream[]) => {
+    for (const s of list.filter((x) => x.infoHash).slice(0, 3)) {
+      const seen = swarm.current.get(s);
+      if (seen && Date.now() - seen.at < 5000) continue;
+      swarm.current.set(s, { peers: seen?.peers ?? 0, speed: seen?.speed ?? 0, at: Date.now() });
+      fetch(torrentPath(s.infoHash!, s.fileIdx, '/stats'), { signal: AbortSignal.timeout(20_000) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((st: { peers?: number; downloadSpeed?: number } | null) => { if (st) swarm.current.set(s, { peers: st.peers ?? 0, speed: st.downloadSpeed ?? 0, at: Date.now() }); })
+        .catch(() => {});
+    }
+  }, []);
+  const chooseNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false) => {
+    const list = rankNext(current, ratio, lighterOnly);
+    probeNext(list);
+    // Of the ones tried, the best-connected; a swarm that turned out empty is skipped
+    const tried3 = list.slice(0, 3).filter((s) => swarm.current.has(s));
+    const live = tried3.filter((s) => swarm.current.get(s)!.peers >= 3).sort((a, b) => swarm.current.get(b)!.peers - swarm.current.get(a)!.peers);
+    if (live.length) return live[0];
+    return list.find((s) => !(swarm.current.get(s) && Date.now() - swarm.current.get(s)!.at > 15_000 && swarm.current.get(s)!.peers === 0)) ?? null;
+  }, [rankNext, probeNext]);
+
   // ---------- slow or dead torrent: move to the next good source on its own ----------
   const tried = useRef(new Set<SourcedStream>());
   const live = useRef({ waiting, stats, time, error });
@@ -385,11 +470,12 @@ export default function Player() {
     const t = setInterval(() => {
       const { waiting: w, stats: st, time: now, error: err } = live.current;
       if (!w && !err) { since = null; return; }
+      if (since === null) probeNext(rankNext(stream, keepUp.current));
       since ??= Date.now();
       const slow = !st || st.peers === 0 || st.downloadSpeed < 80_000;
       const limit = err ? 0 : now < 1 ? 25_000 : 20_000; // longer grace at the start (peer discovery)
       if (!(err || slow) || Date.now() - since < limit) return;
-      const next = session.alternatives.find((s) => !tried.current.has(s) && !s.ytId && !(s.externalUrl && !s.url) && browserCanPlay(s));
+      const next = chooseNext(stream, keepUp.current);
       if (!next) return;
       clearInterval(t);
       setToast('That source is slow, switching to a faster one…');
@@ -397,13 +483,44 @@ export default function Player() {
       startPlayback({ ...session, stream: next, startAt: now });
     }, 2000);
     return () => clearInterval(t);
-  }, [session, stream, isLive, startPlayback]);
+  }, [session, stream, isLive, startPlayback, chooseNext, probeNext, rankNext]);
 
   const lastSeek = useRef(0);
+
+  const [lighter, setLighter] = useState<SourcedStream | null>(null);
+  useEffect(() => {
+    setLighter(null);
+    if (!session || !stream || isLive) return;
+    let since: number | null = null;
+    const t = setInterval(() => {
+      const ratio = keepUp.current;
+      const { waiting: w } = live.current;
+      // Can't keep up while it plays or loads ahead; or the wait to load ahead is over 2 minutes
+      const longWait = holdRef.current > 120;
+      const struggling = (ratio !== null && ratio < 0.9 && (w || holdRef.current > 0)) || longWait;
+      if (!struggling) { since = null; return; }
+      since ??= Date.now();
+      const next = chooseNext(stream, ratio ?? (longWait ? 0.5 : null), true);
+      setLighter(next);
+      if (!next) return;
+      if (ratio !== null) reportBandwidth((neededRate(stream, duration || 6600) ?? 0) * ratio);
+      // Switch by itself after ~15 s of struggling, unless they asked to keep full quality
+      if (profile?.prefs.keepQuality || Date.now() - since < 15_000) return;
+      clearInterval(t);
+      const size = streamHints(next).bytes;
+      const q = qualityOf(next) === 'Unknown' ? '' : ` ${qualityOf(next)}`;
+      setToast(`Your connection is slow, so Moto switched to a lighter${q}${size ? ` (${formatBytes(size)})` : ''} version to keep playing`);
+      window.setTimeout(() => setToast(null), 6000);
+      tried.current.add(stream);
+      startPlayback({ ...session, stream: next, startAt: live.current.time });
+    }, 2000);
+    return () => clearInterval(t);
+  }, [session, stream, isLive, chooseNext, duration, profile?.prefs.keepQuality, startPlayback]);
 
   // ---------- load ahead: keep the quality, fetch ahead into temporary storage, play without stopping ----------
   const [saved, setSaved] = useState<LoadAheadStatus | null>(null);
   const [hold, setHold] = useState<{ need: number; ahead: number; eta: number } | null>(null);
+  holdRef.current = hold?.eta ?? 0;
   const playAnyway = useRef(false);
   useEffect(() => {
     setSaved(null); setHold(null); playAnyway.current = false;
@@ -441,6 +558,7 @@ export default function Player() {
       if (st.done) { if (holding) { holding = false; setHold(null); void v.play().catch(() => {}); } return; }
       reportBandwidth(st.rate * 8);
       const bytesPerSec = st.total / v.duration;
+      keepUp.current = st.rate / bytesPerSec; // the exact answer while loading ahead
       const pos = (v.currentTime / v.duration) * st.total;
       const need = st.rate >= bytesPerSec * 1.05 ? 2 * CHUNK : (st.total - pos) * (1 - st.rate / bytesPerSec) * 1.1 + 2 * CHUNK;
       const ahead = la.aheadOf(pos);
@@ -682,7 +800,7 @@ export default function Player() {
     if (!session || !profile) return;
     setStatus(`Loading S${video.season}E${video.episode}…`);
     setWaiting(true);
-    const found = rankStreams(await fetchStreams(addons, session.meta.type, video.id), profile.prefs.quality, { bandwidth: bandwidth() });
+    const found = rankStreams(await fetchStreams(addons, session.meta.type, video.id), profile.prefs.quality, { bandwidth: bandwidth(), runtimeSec: runtimeSeconds(session.meta.runtime, 'series'), keepQuality: profile.prefs.keepQuality });
     const sameAddon = found.find((s) => s.addonId === session.stream.addonId) ?? found[0];
     if (sameAddon) startPlayback({ ...session, video, stream: sameAddon, alternatives: found, startAt: 0 });
     else { setToast('No streams found for that episode yet'); window.setTimeout(() => setToast(null), 4000); setWaiting(false); }
@@ -860,6 +978,12 @@ export default function Player() {
                 <Play className="h-3.5 w-3.5 fill-white" />Play now (it may pause to load)
               </button>
             )}
+            {lighter && (
+              <button className="btn-primary pointer-events-auto mt-1 text-xs" onClick={() => { tried.current.add(stream!); setLighter(null); switchStream(lighter); }}>
+                <Zap className="h-3.5 w-3.5" />Play a lighter version ({[qualityOf(lighter) === 'Unknown' ? '' : qualityOf(lighter), streamHints(lighter).bytes ? formatBytes(streamHints(lighter).bytes) : ''].filter(Boolean).join(', ') || 'smaller file'})
+              </button>
+            )}
+            {lighter && !profile?.prefs.keepQuality && <p className="text-[11px] text-ink-400">Your connection can't keep up with this file</p>}
             {stats && <p className="text-xs text-ink-300">{stats.peers} peers · {formatSpeed(stats.downloadSpeed)}</p>}
           </div>
         </div>
