@@ -6,7 +6,9 @@
 
 *Moto* means "fire" in Swahili.
 
-Web · Android · iOS · Windows · macOS · Linux
+Web · Android · iOS · Windows · macOS · Linux · TV
+
+**[▶ Open Moto](https://moto-orwq.onrender.com)** · **[⬇ Download the apps](https://sydneywamalwa.github.io/moto/)** · **[📺 Install on your TV](https://sydneywamalwa.github.io/moto/#tv)**
 
 </div>
 
@@ -83,6 +85,7 @@ Optional: install **ffmpeg** so MKV, AVI and HEVC torrents play in the browser.
 | **Web** | `npm start`, then open `http://<host>:11470`. Installable as a PWA. |
 | **Desktop** (Win/macOS/Linux) | `npm run desktop`. To build installers: `npm run dist -w apps/desktop`. The desktop app runs the streaming server for you and shares it on your Wi-Fi. |
 | **Android / iOS** | `npm run mobile:sync`, then `npm run android -w apps/mobile` or `npm run ios -w apps/mobile`. You need Android Studio or Xcode. |
+| **TV** | Android TV, Google TV and Fire TV install the Android app (it shows on the TV home screen and works with the remote). Samsung, LG and other smart TVs open the website in the TV browser. Step-by-step: [Install on your TV](https://sydneywamalwa.github.io/moto/#tv). |
 | **Self-hosted server** | `docker build -t moto . && docker run -p 11470:11470 -e TRAKT_CLIENT_ID=… moto` |
 
 On phones, open **Settings → Streaming server** and enter the address of a computer running Moto (e.g. `http://192.168.1.20:11470`) or of your self-hosted server. Live TV and direct streams work without a server.
