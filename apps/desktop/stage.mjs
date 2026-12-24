@@ -76,9 +76,9 @@ for (const dir of ['win-unpacked/resources', 'linux-unpacked/resources', 'mac/Mo
   if (!existsSync(asarFile)) continue;
   const { listPackage } = createRequire(import.meta.url)('@electron/asar');
   const files = listPackage(asarFile).map((f) => f.replace(/\\/g, '/'));
-  for (const need of ['/node_modules/@moto/server/dist/index.js', '/node_modules/@moto/addon-sdk/package.json', '/node_modules/electron-updater/package.json']) {
+  for (const need of ['/node_modules/@moto/server/dist/index.js', '/node_modules/@moto/addon-sdk/package.json', '/node_modules/electron-updater/package.json', '/node_modules/@moto/server/dist/cast/routes.js', '/node_modules/castv2-client/package.json', '/node_modules/multicast-dns/package.json']) {
     if (!files.includes(need)) throw new Error(`The packed app is missing ${need} (${asarFile})`);
   }
-  console.log('Checked', dir, ': server, SDK and updater are packed');
+  console.log('Checked', dir, ': server, SDK, updater and casting are packed');
 }
 console.log('Installers are in', join(here, 'out'));
