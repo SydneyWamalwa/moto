@@ -6,6 +6,7 @@ import {
   PictureInPicture2, SkipForward, ListVideo, Loader2, Download, Users, Gauge, AlertTriangle, Share2, Subtitles, Upload, Minus, Plus, Keyboard,
 } from 'lucide-react';
 import { ShareSheet } from '../components/ShareSheet';
+import { CastControl } from '../components/CastControl';
 import { renderNowWatching } from '../lib/storyCard';
 import { publicLink } from '../lib/share';
 import { usePlayback } from '../store/playback';
@@ -67,6 +68,9 @@ const audioLabel = (t: AudioTrack) => {
 
 interface TorrentStats { peers: number; downloadSpeed: number; progress: number; downloaded?: number; fileName?: string; webReady?: boolean; canRemux?: boolean; error?: string }
 
+/** waits between reconnects after a lost connection: about two minutes in all */
+const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15_000, 15_000, 20_000, 25_000, 30_000];
+
 const isHlsUrl = (u: string) => /\.m3u8?(\?|$)/i.test(u) || /\/hls\//i.test(u);
 
 /**
@@ -124,6 +128,9 @@ export default function Player() {
   const [stats, setStats] = useState<TorrentStats | null>(null);
   const statsRef = useRef(stats);
   const readRetries = useRef(0);
+  /** this source has shown frames (survives reloads, unlike video.played) */
+  const hasPlayed = useRef(false);
+  const lastGoodTime = useRef(0);
   statsRef.current = stats;
   // audio tracks of the file being played (from ffprobe) and the one chosen; switching languages goes through /remux?a=
   const [probe, setProbe] = useState<Probe | null>(null);
@@ -140,6 +147,8 @@ export default function Player() {
   /** How long this stream took from choosing it to the first frame, shown in Stream stats. */
   const startClock = useRef<{ at: number; took: number | null }>({ at: performance.now(), took: null });
   const [toast, setToast] = useState<string | null>(null);
+  /** The film is playing on a TV; this screen is only a remote. */
+  const casting = useRef(false);
   const openHelp = useShortcutsHelp((s) => s.set);
   const helpOpen = useShortcutsHelp((s) => s.open);
   // subtitles
@@ -166,7 +175,7 @@ export default function Player() {
   useEffect(() => {
     if (!stream) return;
     let alive = true;
-    setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true); readRetries.current = 0;
+    setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true); readRetries.current = 0; hasPlayed.current = false; lastGoodTime.current = 0;
     startClock.current = { at: performance.now(), took: null };
     setProbe(null); setAudioIdx(undefined); audioPick.current = undefined;
     // stop what was playing (another episode or source) while the new one loads
@@ -278,6 +287,7 @@ export default function Player() {
           void v.play().catch(() => {});
         }
       };
+      v.crossOrigin = null; // live channels come from other sites, most without CORS
       attach(source.url, false);
     } else if (source.kind === 'remux') {
       const start = Math.floor(resumeAt);
@@ -285,6 +295,10 @@ export default function Player() {
       v.src = remuxUrl(source, start);
       void v.play().catch(() => {});
     } else {
+      // From this site's own server, ask for the file in CORS mode: Chrome only plays the parts the
+      // service worker loaded ahead when the video is a CORS request (without it every such part
+      // failed with a read error, so loading ahead never played and reconnecting failed)
+      v.crossOrigin = new URL(source.url, location.href).origin === location.origin ? 'anonymous' : null;
       v.src = source.url;
       const onMeta = () => { if (resumeAt && resumeAt < v.duration - 10) v.currentTime = resumeAt; };
       v.addEventListener('loadedmetadata', onMeta, { once: true });
@@ -323,37 +337,46 @@ export default function Player() {
       waiting: () => setWaiting(true),
       playing: () => {
         setWaiting(false); setError(null);
+        readRetries.current = 0; // a fresh set of reconnects for the next hiccup
+        hasPlayed.current = true;
         if (startClock.current.took === null) startClock.current.took = (performance.now() - startClock.current.at) / 1000;
       },
       canplay: () => setWaiting(false),
-      timeupdate: () => setTime(v.currentTime + (remux ? offset : 0)),
+      timeupdate: () => { setTime(v.currentTime + (remux ? offset : 0)); if (v.currentTime > 0) lastGoodTime.current = v.currentTime; },
       durationchange: () => setDuration(remux ? (source as { duration: number }).duration : v.duration),
       progress: () => { if (v.buffered.length) setBuffered(v.buffered.end(v.buffered.length - 1) + (remux ? offset : 0)); },
       volumechange: () => { setMuted(v.muted); setVolume(v.volume); localStorage.setItem('moto.volume', String(v.volume)); },
       error: () => {
         if (source?.kind !== 'native') return;
         const me = v.error;
-        // A read that broke off (network, a dropped connection) is not a bad file: pick up again
-        // at the same moment, a few times, before treating the source as unplayable
-        // (a "format error" in a file that was already playing is a bad read too, not a bad file)
-        const badRead = me && (me.code === MediaError.MEDIA_ERR_NETWORK || /PIPELINE_ERROR_READ|data source/i.test(me.message ?? '') || (me.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED && v.played.length > 0));
-        if (badRead && readRetries.current < 3) {
-          readRetries.current++;
-          const at = v.currentTime;
-          const src = v.currentSrc || v.src;
+        const at = v.currentTime || lastGoodTime.current;
+        const src = v.currentSrc || v.src;
+        // A file that already played is a good file: an error now is a lost connection (the server
+        // restarting, the network dropping), never a reason to convert it, which restarted the film
+        // at 0:00 with no way to seek. Reconnect to the same file and carry on at the same second;
+        // keep trying for about two minutes, the time a restarting server needs.
+        const badRead = hasPlayed.current || v.played.length > 0 || (me && (me.code === MediaError.MEDIA_ERR_NETWORK || /PIPELINE_ERROR_READ|data source/i.test(me.message ?? '')));
+        if (badRead) {
+          const n = readRetries.current++;
+          if (n >= RECONNECT_DELAYS.length) {
+            setError('Lost the connection to this source. Trying another…');
+            return;
+          }
+          if (n === 0) { setToast('Connection lost, reconnecting…'); window.setTimeout(() => setToast(null), 5000); }
           window.setTimeout(() => {
-            if ((v.currentSrc || v.src) !== src) return;
+            if ((v.currentSrc || v.src) !== src) return; // moved on meanwhile
+            v.addEventListener('loadedmetadata', () => { if (at > 0) v.currentTime = at; void v.play().catch(() => {}); }, { once: true });
             v.src = src;
             v.load();
-            if (at > 0) v.currentTime = at;
-            void v.play().catch(() => {});
-          }, 1000 * readRetries.current);
+          }, RECONNECT_DELAYS[n]);
           return;
         }
         const giveUp = () => setError('Your browser can’t play this file format. Try another stream, or use the Moto desktop app.');
+        // Never played: a format the browser can't open. Convert it, from this moment, with its real length
         const remux = (can?: boolean) => {
-          if (can && stream?.infoHash) setSource({ kind: 'remux', base: torrentPath(stream.infoHash, stream.fileIdx), duration: 0 });
-          else giveUp();
+          if (!can || !stream?.infoHash) return giveUp();
+          resumeOverride.current = at || resumeOverride.current;
+          setSource({ kind: 'remux', base: torrentPath(stream.infoHash, stream.fileIdx), duration: probe?.duration || (Number.isFinite(v.duration) ? v.duration : 0) || duration || 0 });
         };
         // the stats may not have arrived yet: ask, rather than give up on a file ffmpeg could play
         if (stats) remux(stats.canRemux);
@@ -528,6 +551,7 @@ export default function Player() {
     let last = { dl: -1, buf: 0, time: 0 };
     let slowSince: number | null = null;
     const t = setInterval(() => {
+      if (casting.current) { progressAt = Date.now(); since = null; slowSince = null; return; }
       const { waiting: w, stats: st, time: now, error: err } = live.current;
       const v = videoRef.current;
       const buf = v && v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
@@ -896,11 +920,11 @@ export default function Player() {
   const watchedEpisodes = useMemo(() => new Set(Object.values(profile?.watchLog ?? {}).filter((e) => e.id === session?.meta.id).flatMap((e) => e.videos ?? [])), [profile?.watchLog, session?.meta.id]);
 
   // ---------- controls ----------
-  const toggle = () => { const v = videoRef.current; if (!v) return; v.paused ? void v.play() : v.pause(); };
+  const toggle = () => { const v = videoRef.current; if (!v || casting.current) return; v.paused ? void v.play() : v.pause(); };
   const seekTo = (t: number) => {
     lastSeek.current = Date.now();
     const v = videoRef.current;
-    if (!v || isLive) return;
+    if (!v || isLive || casting.current) return;
     t = Math.max(0, Math.min(duration || t, t));
     if (source?.kind === 'remux') {
       // Seeking inside the already-remuxed window is instant; otherwise restart ffmpeg at the new offset.
@@ -1014,6 +1038,7 @@ export default function Player() {
 
   return (
     <div ref={wrapRef} onMouseMove={poke} onTouchStart={poke}
+      id="moto-player"
       className={`fixed inset-0 z-50 select-none bg-black ${uiVisible ? '' : 'cursor-none'}`}>
       {source?.kind === 'youtube' ? (
         <iframe src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1`} title={title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="h-full w-full" />
@@ -1221,6 +1246,20 @@ export default function Player() {
                   </div>
                 )}
               </div>
+              {source && !isLive && (
+                <CastControl
+                  videoRef={videoRef}
+                  url={source.kind === 'remux' ? source.base : source.url}
+                  title={session?.video?.title ? `${session.meta.name} · ${session.video.title}` : session?.meta.name ?? 'Moto'}
+                  poster={session?.meta.poster}
+                  fileName={stats?.fileName}
+                  duration={duration}
+                  getTime={() => live.current.time}
+                  onCasting={(on) => { casting.current = on; }}
+                  onResume={(at) => { seekTo(at); void videoRef.current?.play().catch(() => {}); }}
+                  notify={(m) => { setToast(m); window.setTimeout(() => setToast(null), 6000); }}
+                />
+              )}
               {'pictureInPictureEnabled' in document && <button onClick={pip} className="btn-icon hidden bg-transparent sm:inline-flex" aria-label="Picture in picture"><PictureInPicture2 className="h-5 w-5" /></button>}
               <button onClick={() => openHelp(true)} className="btn-icon hidden bg-transparent lg:inline-flex" aria-label="Keyboard shortcuts (?)" title="Keyboard shortcuts (?)"><Keyboard className="h-5 w-5" /></button>
               <button onClick={() => void toggleFs()} className="btn-icon bg-transparent" aria-label="Fullscreen">{fullscreen ? <Minimize className="h-5 w-5" /> : <Maximize className="h-5 w-5" />}</button>

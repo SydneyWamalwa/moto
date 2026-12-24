@@ -1,0 +1,17 @@
+# Wakes the free Render server if it ever falls asleep (the server also keeps itself awake).
+# Free for public repositories. GitHub pauses scheduled jobs after 60 days without commits:
+# re-enable it from the Actions tab if that happens.
+name: Keep the server awake
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Visit the server
+        run: curl -fsS --max-time 120 --retry 2 https://moto-orwq.onrender.com/api/health -o /dev/null && echo awake

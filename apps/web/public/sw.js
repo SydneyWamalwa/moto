@@ -19,6 +19,11 @@ async function fromSaved(req, path) {
   const { total, type } = await metaRes.json();
   const m = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') || 'bytes=0-');
   const start = Number(m[1]);
+  // The start of a new load comes from the server while it answers; from here when it doesn't
+  // (a dropped connection, a restarting server), so a loaded film keeps playing
+  if (start === 0 && !m[2]) {
+    try { return await fetch(req); } catch { /* unreachable: answer from what's loaded */ }
+  }
   if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
   const openEnded = !m[2];
   // only "from here on" replies are capped: a request with a fixed end gets exactly that range

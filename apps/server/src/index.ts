@@ -11,6 +11,7 @@ import { addonRequestHandler } from '@moto/addon-sdk';
 import { config } from './config.js';
 import { discoverSource } from './addons/discover.js';
 import { torrentRouter } from './torrent/routes.js';
+import { castRouter } from './cast/routes.js';
 import { stremioRouter } from './stremio.js';
 import { hlsRouter } from './live/hlsProxy.js';
 import { imageRouter } from './util/imageProxy.js';
@@ -64,6 +65,7 @@ export async function createApp() {
     res.end(speedBlock.subarray(0, size));
   });
   app.use('/api/torrent', torrentRouter);
+  app.use('/api/cast', castRouter);
   app.use('/api/stremio', stremioRouter);
   app.use('/api/hls', hlsRouter);
   app.use('/api/img', imageRouter);
@@ -97,9 +99,24 @@ export async function start(port = config.port): Promise<Server> {
       console.log(`\n  🔴 Moto streaming server  →  http://localhost:${port}`);
       if (discoverSource === 'trakt') console.log('  ✓  Moto Discover catalogs: Trakt');
       else if (!discoverSource) console.log('  ⚠  No TRAKT_CLIENT_ID or TMDB_API_KEY: Moto Discover catalogs are off (Cinemeta still works). Get a free Trakt Client ID at https://trakt.tv/oauth/applications/new');
+      keepAwake();
       resolve(server);
     });
   });
+}
+
+/**
+ * Render's free plan puts a server to sleep after 15 minutes without visitors; the next visitor
+ * then waits ~1 minute, and anyone watching when it went down lost their film. The server visits
+ * its own public address every 10 minutes, which counts as a visit, so it never goes idle.
+ * (One always-on free service uses ~744 of the 750 free hours a month.) KEEP_AWAKE=off disables it.
+ */
+function keepAwake() {
+  const url = process.env.KEEP_AWAKE_URL ?? process.env.RENDER_EXTERNAL_URL;
+  if (!url || process.env.KEEP_AWAKE === 'off') return;
+  const ping = () => fetch(`${url.replace(/\/+$/, '')}/api/health?keepawake=1`, { signal: AbortSignal.timeout(30_000) }).catch(() => {});
+  setInterval(ping, 10 * 60_000).unref();
+  console.log(`  ✓  Keeping ${url} awake (a visit every 10 minutes)`);
 }
 
 // Run directly (not when imported by the desktop app)

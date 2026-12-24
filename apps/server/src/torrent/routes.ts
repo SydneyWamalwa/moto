@@ -75,6 +75,11 @@ torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   res.setHeader('Content-Type', MIME[ext] ?? 'application/octet-stream');
   res.setHeader('Accept-Ranges', 'bytes');
+  // DLNA TVs (Samsung, LG…) ask for these before they play a video cast to them
+  if (req.headers['getcontentfeatures.dlna.org']) {
+    res.setHeader('transferMode.dlna.org', 'Streaming');
+    res.setHeader('contentFeatures.dlna.org', 'DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000');
+  }
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(file.name)}"`);
 
   const size = file.length;
