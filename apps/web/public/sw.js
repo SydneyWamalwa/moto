@@ -11,7 +11,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== MEDIA).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-/** Answer a video range request from loaded pieces, fetching missing ones from the network as it goes. */
+/** Answer a video range request from loaded pieces; what isn't loaded yet streams from the server. */
 async function fromSaved(req, path) {
   const cache = await caches.open(MEDIA);
   const metaRes = await cache.match(`/__media${path}/meta`);
@@ -20,24 +20,19 @@ async function fromSaved(req, path) {
   const m = /bytes=(\d+)-(\d*)/.exec(req.headers.get('range') || 'bytes=0-');
   const start = Number(m[1]);
   if (start >= total) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${total}` } });
-  let end = Math.min(m[2] ? Number(m[2]) : total - 1, total - 1, start + MAX_REPLY - 1);
+  const openEnded = !m[2];
+  // only "from here on" replies are capped: a request with a fixed end gets exactly that range
+  let end = Math.min(openEnded ? total - 1 : Number(m[2]), total - 1, openEnded ? start + MAX_REPLY - 1 : Infinity);
   const first = Math.floor(start / CHUNK);
   const parts = [];
   for (let i = first; i <= Math.floor(end / CHUNK); i++) {
-    const key = `/__media${path}/${i}`;
-    let hit = await cache.match(key);
+    const hit = await cache.match(`/__media${path}/${i}`);
     if (!hit) {
-      if (parts.length) { end = i * CHUNK - 1; break; } // reply with what's loaded; the player asks again
-      // The playhead is past what's loaded: fetch this piece now, keep it for this session, reply with it
-      const a = i * CHUNK, b = Math.min(total, a + CHUNK) - 1;
-      const res = await fetch(req.url, { headers: { Range: `bytes=${a}-${b}`, 'x-moto-prefetch': '1' } });
-      if (res.status !== 206) return fetch(req);
-      const buf = await res.arrayBuffer();
-      await cache.put(key, new Response(buf, { headers: { 'Content-Type': 'application/octet-stream' } }));
-      hit = new Response(buf);
-      end = Math.min(end, b);
-      parts.push(await hit.arrayBuffer());
-      break;
+      // Reply with what's loaded when the player asked for "from here on" (it asks again for the rest).
+      // A request with a fixed end must get all of it, or the player stops with a read error.
+      if (parts.length && openEnded) { end = i * CHUNK - 1; break; }
+      // Not loaded yet: let the server stream it as it arrives, rather than waiting for a whole piece
+      return fetch(req);
     }
     parts.push(await hit.arrayBuffer());
   }

@@ -63,14 +63,14 @@ torrentRouter.get('/:hash/:idx/stats', async (req, res) => {
 
 /** HTTP range streaming of a file inside a torrent. Works with <video>, VLC, mpv, Chromecast… */
 torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
-  let t;
+  let t, file;
   try {
     t = await engine.get(req.params.hash, sources(req));
+    file = engine.pickFile(t, fileIdx(req.params.idx)).file;
+    engine.focus(t, file);
   } catch (e) {
     return res.status(504).json({ error: (e as Error).message });
   }
-  const { file } = engine.pickFile(t, fileIdx(req.params.idx));
-  engine.focus(t, file);
 
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   res.setHeader('Content-Type', MIME[ext] ?? 'application/octet-stream');
@@ -96,8 +96,14 @@ torrentRouter.get('/:hash/:idx', async (req: Request, res: Response) => {
 
   const stream = file.createReadStream({ start, end });
   stream.once('data', () => engine.firstByte(t));
+  const closeReader = engine.reading(t);
+  res.on('close', closeReader);
+  stream.on('close', closeReader);
   req.on('close', () => stream.destroy());
-  try { await pipeline(stream, res); } catch { /* client seeked or closed: normal */ }
+  const dbg = process.env.DEBUG_STREAM ? { at: Date.now(), sent: 0 } : null;
+  if (dbg) stream.on('data', (c: Buffer) => { dbg.sent += c.length; });
+  try { await pipeline(stream, res); } catch (e) { if (dbg) console.log(`[stream] ${t.infoHash.slice(0, 8)} ${start}-${end}: ${(e as Error).message} after ${dbg.sent} B, ${Date.now() - dbg.at} ms`); }
+  if (dbg) console.log(`[stream] ${t.infoHash.slice(0, 8)} ${start}-${end} done: ${dbg.sent} B of ${end - start + 1}, ${Date.now() - dbg.at} ms`);
 });
 
 /** Media info via ffprobe, used to show duration when remuxing. */

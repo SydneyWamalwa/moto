@@ -1,4 +1,5 @@
 import './nativeGuard.js';
+import './fastHandshake.js';
 import WebTorrent, { type Torrent, type TorrentFile } from 'webtorrent';
 import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -6,13 +7,18 @@ import { config } from '../config.js';
 import { trackers } from './trackers.js';
 import parseTorrent from 'parse-torrent';
 
+/** WebTorrent sets this once a torrent is destroyed; its types leave it out. */
+const isDead = (t: Torrent) => Boolean((t as unknown as { destroyed?: boolean }).destroyed);
+
 const VIDEO_EXT = /\.(mp4|m4v|mkv|webm|avi|mov|ts|wmv|flv|mpg|mpeg)$/i;
 const IDLE_MS = 10 * 60_000; // drop torrents nobody watched for 10 minutes
 const READY_TIMEOUT_MS = 45_000;
 
 export interface AddInput { infoHash?: string; magnet?: string; torrentUrl?: string; sources?: string[]; /** a .torrent file from the user's device, base64 */ torrentFile?: string }
 
-interface Entry { torrent: Torrent; lastUsed: number; ready: Promise<Torrent> }
+interface Entry { torrent: Torrent; lastUsed: number; ready: Promise<Torrent>; /** last time a player read video from it, or asked to warm it up */ lastStreamed?: number; fetching?: boolean; /** video requests open right now */ readers?: number }
+/** a torrent nobody has read video from for this long stops downloading (it keeps its peers) */
+const PARK_MS = 60_000;
 
 /**
  * Wraps WebTorrent with the tuning that makes playback start fast:
@@ -39,12 +45,17 @@ const LIGHT = {
 if (SMALL_SERVER) console.log(`[torrent] small-server profile: download limit ${LIGHT.downloadLimit > 0 ? `${(LIGHT.downloadLimit / 1048576).toFixed(1)} MB/s` : 'none'}, ${LIGHT.maxConns} connections per torrent`);
 
 class TorrentEngine {
-  private client = new WebTorrent({ maxConns: LIGHT.maxConns, downloadLimit: LIGHT.downloadLimit, dht: true, utp: false, lsd: true, webSeeds: true });
+  private client = new WebTorrent({ maxConns: LIGHT.maxConns, downloadLimit: LIGHT.downloadLimit, dht: true, utp: false, lsd: true, webSeeds: true,
+    // no WebRTC: its peers are mostly browsers with little to share, and its timeout code crashed the server
+    tracker: { wrtc: false } });
   private entries = new Map<string, Entry>();
+  /** adds in progress, so several players asking for the same new torrent at once share one */
+  private pending = new Map<string, Promise<Torrent>>();
 
   constructor() {
     this.client.on('error', (e) => console.error('[torrent] client error:', (e as Error).message));
     setInterval(() => void this.sweep(), 60_000).unref();
+    setInterval(() => this.park(), 15_000).unref();
     void mkdir(config.cacheDir, { recursive: true }).then(() => this.evictCache());
   }
 
@@ -68,13 +79,25 @@ class TorrentEngine {
       input = { ...input, infoHash: parsed.infoHash };
     }
     const key = (input.infoHash ?? input.magnet?.match(/btih:([a-f0-9]{40})/i)?.[1])?.toLowerCase();
-    if (key && this.entries.has(key)) return this.touch(key);
+    if (!key) return this.open(input);
+    const e = this.entries.get(key);
+    if (e && !isDead(e.torrent)) return this.touch(key);
+    if (e) this.entries.delete(key); // a destroyed torrent: start it again
+    const inFlight = this.pending.get(key);
+    if (inFlight) return inFlight;
+    const p = this.open(input, key).finally(() => { if (this.pending.get(key) === p) this.pending.delete(key); });
+    this.pending.set(key, p);
+    return p;
+  }
+
+  private async open(input: AddInput, key?: string): Promise<Torrent> {
 
     const announce = [
-      ...trackers(),
+      ...trackers().filter((u) => !/^wss?:/.test(u)), // WebRTC-only trackers, off (see tracker.wrtc)
       ...(input.sources ?? []).filter((s) => s.startsWith('tracker:')).map((s) => s.slice(8)),
     ];
-    const existing = key ? await this.client.get(key) : null;
+    const found = key ? await this.client.get(key) : null;
+    const existing = found && !isDead(found) ? found : null;
     const torrent = existing ?? this.client.add(this.toId(input), { path: config.cacheDir, announce, deselect: true });
     if (!existing) this.timeStart(torrent);
 
@@ -84,6 +107,7 @@ class TorrentEngine {
       torrent.once('ready', () => { clearTimeout(timer); resolve(torrent); });
       torrent.once('error', (e) => { clearTimeout(timer); reject(e); });
     }).then((t) => {
+      if (isDead(t) || !t.files?.length) throw new Error('This torrent has no files');
       // Fetch nothing until a file is actually requested.
       t.files.forEach((f) => f.deselect());
       if (t.pieces.length) t.deselect(0, t.pieces.length - 1);
@@ -98,7 +122,7 @@ class TorrentEngine {
 
     const entry = { torrent, lastUsed: Date.now(), ready };
     this.entries.set(waitHash, entry);
-    ready.catch(() => { this.entries.delete(waitHash); torrent.destroy(); });
+    ready.catch(() => { if (this.entries.get(waitHash) === entry) this.entries.delete(waitHash); torrent.destroy(); });
     return ready;
   }
 
@@ -135,6 +159,7 @@ class TorrentEngine {
 
   /** Pick a file: explicit index, else the largest video file. */
   pickFile(t: Torrent, fileIdx?: number): { file: TorrentFile; index: number } {
+    if (!t.files?.length) throw new Error('This torrent has no files');
     if (fileIdx !== undefined && fileIdx >= 0 && t.files[fileIdx]) return { file: t.files[fileIdx], index: fileIdx };
     let index = 0;
     t.files.forEach((f, i) => {
@@ -147,6 +172,8 @@ class TorrentEngine {
 
   /** Focus bandwidth on one file and pre-fetch its head and tail so the player can start instantly. */
   focus(t: Torrent, file: TorrentFile) {
+    const e = this.entries.get(t.infoHash);
+    if (e) { e.lastStreamed = Date.now(); e.fetching = true; }
     for (const f of t.files) if (f !== file) f.deselect();
     file.select();
     const pl = t.pieceLength;
@@ -159,6 +186,7 @@ class TorrentEngine {
   }
 
   stats(t: Torrent, file?: TorrentFile) {
+    const files = t.files ?? [];
     return {
       infoHash: t.infoHash,
       name: t.name,
@@ -167,7 +195,7 @@ class TorrentEngine {
       uploadSpeed: t.uploadSpeed,
       progress: file ? file.progress : t.progress,
       downloaded: file ? file.downloaded : t.downloaded,
-      files: t.files.map((f, i) => ({ index: i, name: f.name, path: f.path, length: f.length, isVideo: VIDEO_EXT.test(f.name) })),
+      files: files.map((f, i) => ({ index: i, name: f.name, path: f.path, length: f.length, isVideo: VIDEO_EXT.test(f.name) })),
     };
   }
 
@@ -180,6 +208,38 @@ class TorrentEngine {
     if (!e) return;
     this.entries.delete(infoHash);
     await new Promise<void>((r) => e.torrent.destroy({}, () => r()));
+  }
+
+  /**
+   * A source the player has left (switched away, went back) kept downloading at full speed and
+   * took bandwidth from the one being watched. Once nobody has read from it for a minute, it
+   * stops fetching; its peers stay, so coming back to it is instant.
+   */
+  private park() {
+    const now = Date.now();
+    for (const e of this.entries.values()) {
+      const t = e.torrent;
+      if (!e.fetching || (e.readers ?? 0) > 0 || isDead(t) || !t.ready || now - (e.lastStreamed ?? 0) < PARK_MS) continue;
+      e.fetching = false;
+      t.files.forEach((f) => f.deselect());
+      if (t.pieces.length) t.deselect(0, t.pieces.length - 1);
+      console.log(`[torrent] "${(t.name ?? '').slice(0, 60)}": nobody watching, stopped downloading`);
+    }
+  }
+
+  /** A player opened a video request on this torrent; call the returned function when it closes. */
+  reading(t: Torrent): () => void {
+    const e = this.entries.get(t.infoHash);
+    if (!e) return () => {};
+    e.readers = (e.readers ?? 0) + 1;
+    e.lastStreamed = Date.now();
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      e.readers = Math.max(0, (e.readers ?? 1) - 1);
+      e.lastStreamed = Date.now();
+    };
   }
 
   private async sweep() {

@@ -52,7 +52,7 @@ export function browserCanPlay(s: Pick<SourcedStream, 'name' | 'title' | 'descri
 }
 
 /** HEVC, AV1 or 10-bit: browsers may claim support and still show no picture. */
-const riskyCodec = (s: SourcedStream) => /\b(x265|h\.?265|hevc|av1)\b|10.?bit/i.test(`${s.name ?? ''} ${s.title ?? ''} ${s.description ?? ''} ${s.behaviorHints?.filename ?? ''}`);
+export const riskyCodec = (s: SourcedStream) => /\b(x265|h\.?265|hevc|av1)\b|10.?bit/i.test(`${s.name ?? ''} ${s.title ?? ''} ${s.description ?? ''} ${s.behaviorHints?.filename ?? ''}`);
 
 /**
  * Rank streams for the fastest good start:
@@ -110,18 +110,32 @@ export function rankStreams(streams: SourcedStream[], preferred: Quality, net: {
   const playable = new Map(streams.map((s) => [s, browserCanPlay(s)]));
   // Torrents with very few seeders crawl: rank them after healthy ones of any nearby quality
   const healthy = (s: SourcedStream) => !isTorrent(s) || (streamHints(s).seeders ?? 10) >= 10;
+  // How well a torrent can deliver: a big swarm starts in seconds and keeps up; a small one
+  // crawls however good the connection is, so a strong swarm goes before a lighter or nicer file
+  const swarm = (s: SourcedStream) => {
+    if (!isTorrent(s)) return 2;
+    const n = streamHints(s).seeders ?? 20;
+    return n >= 50 ? 2 : n >= 15 ? 1 : 0;
+  };
   const slow = net.bandwidth !== undefined && net.bandwidth < 6e6;
   // Fit to the connection: what it can keep up with first; if nothing fits, the lightest first
   const adapt = net.bandwidth !== undefined && !net.keepQuality && !(preferred === 'Live');
   const runtime = net.runtimeSec ?? 110 * 60;
   const rate = new Map(streams.map((s) => [s, neededRate(s, runtime)]));
   const budget = (net.bandwidth ?? Infinity) * HEADROOM;
-  const fits = (s: SourcedStream) => (rate.get(s) ?? 0) <= budget;
+  // Only a safe pick counts as fitting: a small AV1/HEVC or dubbed-only file must not jump ahead
+  // of a good H.264 release just for being light (it often won't start, or plays the wrong language)
+  const fits = (s: SourcedStream) => (rate.get(s) ?? 0) <= budget && !riskyCodec(s) && !foreignOnly(s);
   return [...streams].sort((a, b) => {
     const c = Number(playable.get(b)) - Number(playable.get(a));
     if (c) return c;
     const h = Number(healthy(b)) - Number(healthy(a));
     if (h) return h;
+    // never a foreign-only or risky-codec file just for a bigger swarm
+    if (riskyCodec(a) === riskyCodec(b) && foreignOnly(a) === foreignOnly(b)) {
+      const sw = swarm(b) - swarm(a);
+      if (sw) return sw;
+    }
     if (adapt) {
       const f = Number(fits(b)) - Number(fits(a));
       if (f) return f;
@@ -138,6 +152,9 @@ export function rankStreams(streams: SourcedStream[], preferred: Quality, net: {
     // H.264 plays everywhere; HEVC/AV1 support claims are often wrong
     const r = Number(riskyCodec(a)) - Number(riskyCodec(b));
     if (r) return r;
+    // MP4 starts at once in every browser; MKV often needs its end fetched first, or a remux
+    const wr = Number(webReadyFile(b)) - Number(webReadyFile(a));
+    if (wr) return wr;
     const t = Number(isTorrent(a)) - Number(isTorrent(b));
     if (t) return t;
     if (slow) {

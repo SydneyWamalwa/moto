@@ -34,6 +34,8 @@ export function clearLoadedAhead() {
 }
 
 export class LoadAhead {
+  /** when the first rate measurement came in (set by the player) */
+  runningSince?: number;
   private path: string;
   private cache!: Cache;
   private have = new Set<number>();

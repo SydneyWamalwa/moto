@@ -13,8 +13,8 @@ import { useActiveProfile, useProfiles } from '../store/profiles';
 import { useLoadedAddons } from '../hooks/useAddons';
 import { fetchStreams, type SourcedStream } from '../lib/addons';
 import { useSettings } from '../store/settings';
-import { checkLocalStreamer, proxiedUrl, resolveTorrentUrl, torrentPath, torrentUrl } from '../lib/server';
-import { HEADROOM, browserCanPlay, isTorrent as isTorrentStream, canDecodeVideo, formatBytes, formatSpeed, formatTime, neededRate, qualityOf, rankStreams, runtimeSeconds, streamHints } from '../lib/streams';
+import { checkLocalStreamer, proxiedUrl, resolveTorrentUrl, streamingLocally, torrentPath, torrentUrl } from '../lib/server';
+import { HEADROOM, riskyCodec, webReadyFile, browserCanPlay, isTorrent as isTorrentStream, canDecodeVideo, formatBytes, formatSpeed, formatTime, neededRate, qualityOf, rankStreams, runtimeSeconds, streamHints } from '../lib/streams';
 import { bandwidth, constrained, reportBandwidth } from '../lib/network';
 import { CHUNK, LoadAhead, loadAheadAvailable, type LoadAheadStatus } from '../lib/loadAhead';
 import { QualityBadge } from '../components/StreamList';
@@ -65,7 +65,7 @@ const audioLabel = (t: AudioTrack) => {
   return `${lang}${title}${ch}`;
 };
 
-interface TorrentStats { peers: number; downloadSpeed: number; progress: number; fileName?: string; webReady?: boolean; canRemux?: boolean; error?: string }
+interface TorrentStats { peers: number; downloadSpeed: number; progress: number; downloaded?: number; fileName?: string; webReady?: boolean; canRemux?: boolean; error?: string }
 
 const isHlsUrl = (u: string) => /\.m3u8?(\?|$)/i.test(u) || /\/hls\//i.test(u);
 
@@ -122,6 +122,9 @@ export default function Player() {
   const [levels, setLevels] = useState<Level[]>([]);
   const [level, setLevel] = useState(-1);
   const [stats, setStats] = useState<TorrentStats | null>(null);
+  const statsRef = useRef(stats);
+  const readRetries = useRef(0);
+  statsRef.current = stats;
   // audio tracks of the file being played (from ffprobe) and the one chosen; switching languages goes through /remux?a=
   const [probe, setProbe] = useState<Probe | null>(null);
   const [audioIdx, setAudioIdx] = useState<number | undefined>(undefined);
@@ -163,7 +166,7 @@ export default function Player() {
   useEffect(() => {
     if (!stream) return;
     let alive = true;
-    setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true);
+    setError(null); setSource(null); setStats(null); setOffset(0); setWaiting(true); readRetries.current = 0;
     startClock.current = { at: performance.now(), took: null };
     setProbe(null); setAudioIdx(undefined); audioPick.current = undefined;
     // stop what was playing (another episode or source) while the new one loads
@@ -295,8 +298,16 @@ export default function Player() {
   useEffect(() => {
     const hash = stream?.infoHash;
     if (!hash || !source) return;
+    // One request at a time, never left hanging: piled-up requests used up the browser's few
+    // connections to the server, and the video itself then waited behind them.
+    let busy = false;
     const t = setInterval(async () => {
-      try { setStats(await fetch(torrentPath(hash, stream.fileIdx, '/stats')).then((r) => r.json())); } catch { /* ignore */ }
+      if (busy) return;
+      busy = true;
+      try {
+        const st = await fetch(torrentPath(hash, stream.fileIdx, '/stats'), { signal: AbortSignal.timeout(8000) }).then((r) => r.json());
+        if (!st.error) setStats(st);
+      } catch { /* ignore */ } finally { busy = false; }
     }, 2000);
     return () => clearInterval(t);
   }, [stream, source]);
@@ -320,11 +331,34 @@ export default function Player() {
       progress: () => { if (v.buffered.length) setBuffered(v.buffered.end(v.buffered.length - 1) + (remux ? offset : 0)); },
       volumechange: () => { setMuted(v.muted); setVolume(v.volume); localStorage.setItem('moto.volume', String(v.volume)); },
       error: () => {
-        if (source?.kind === 'native' && stats?.canRemux && stream?.infoHash) {
-          setSource({ kind: 'remux', base: torrentPath(stream.infoHash, stream.fileIdx), duration: 0 });
-        } else if (source?.kind === 'native') {
-          setError('Your browser can’t play this file format. Try another stream, or use the Moto desktop app.');
+        if (source?.kind !== 'native') return;
+        const me = v.error;
+        // A read that broke off (network, a dropped connection) is not a bad file: pick up again
+        // at the same moment, a few times, before treating the source as unplayable
+        // (a "format error" in a file that was already playing is a bad read too, not a bad file)
+        const badRead = me && (me.code === MediaError.MEDIA_ERR_NETWORK || /PIPELINE_ERROR_READ|data source/i.test(me.message ?? '') || (me.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED && v.played.length > 0));
+        if (badRead && readRetries.current < 3) {
+          readRetries.current++;
+          const at = v.currentTime;
+          const src = v.currentSrc || v.src;
+          window.setTimeout(() => {
+            if ((v.currentSrc || v.src) !== src) return;
+            v.src = src;
+            v.load();
+            if (at > 0) v.currentTime = at;
+            void v.play().catch(() => {});
+          }, 1000 * readRetries.current);
+          return;
         }
+        const giveUp = () => setError('Your browser can’t play this file format. Try another stream, or use the Moto desktop app.');
+        const remux = (can?: boolean) => {
+          if (can && stream?.infoHash) setSource({ kind: 'remux', base: torrentPath(stream.infoHash, stream.fileIdx), duration: 0 });
+          else giveUp();
+        };
+        // the stats may not have arrived yet: ask, rather than give up on a file ffmpeg could play
+        if (stats) remux(stats.canRemux);
+        else if (stream?.infoHash) void fetch(torrentPath(stream.infoHash, stream.fileIdx, '/stats'), { signal: AbortSignal.timeout(15_000) }).then((r) => r.json()).then((st: TorrentStats) => remux(st.canRemux)).catch(giveUp);
+        else giveUp();
       },
       ended: () => void playNext(),
     };
@@ -344,7 +378,8 @@ export default function Player() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       if (v.videoWidth > 0 || v.readyState < 2) return;
-      if (stats?.canRemux) {
+      if (!statsRef.current) { timer = setTimeout(check, 2000); return; } // wait for the stats to know if it can convert
+      if (statsRef.current.canRemux) {
         setToast('Converting this video so it plays in your browser…');
         window.setTimeout(() => setToast(null), 4000);
         setSource({ kind: 'remux', base: torrentPath(hash, stream.fileIdx), duration: source.kind === 'remux' ? source.duration : (Number.isFinite(v.duration) ? v.duration : 0), transcode: true });
@@ -412,11 +447,12 @@ export default function Player() {
    * (ratio = film-seconds arriving per second), the best quality it can keep up with.
    * lighterOnly: only files clearly smaller than the current one.
    */
-  const rankNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false) => {
+  const rankNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false, anyWeight = false) => {
     if (!session) return [];
     const runtime = duration > 0 ? duration : runtimeSeconds(session.meta.runtime, session.meta.type);
     const curRate = neededRate(current, runtime) ?? Infinity;
-    const limit = lighterOnly ? curRate * 0.8 : curRate * 1.05;
+    // a source that failed or stalled is a swarm or file problem, not the weight: anything goes then
+    const limit = lighterOnly ? curRate * 0.8 : anyWeight ? Infinity : curRate * 1.05;
     const budget = ratio !== null && Number.isFinite(curRate) ? curRate * ratio * HEADROOM : Infinity;
     const seeds = (s: SourcedStream) => (isTorrentStream(s) ? streamHints(s).seeders ?? 5 : 1000);
     const tier = (s: SourcedStream) => { const n = seeds(s); return n >= 50 ? 3 : n >= 15 ? 2 : n >= 5 ? 1 : 0; };
@@ -425,10 +461,16 @@ export default function Player() {
       .map((s) => ({ s, r: neededRate(s, runtime) ?? curRate }))
       .filter((x) => x.r <= limit);
     cands.sort((x, y) => {
+      // A healthy swarm first: a light file in a small swarm is slower than a big one in a large
+      // swarm, whatever the connection (switching there made playback worse, not better)
+      const t = tier(y.s) - tier(x.s);
+      if (t) return t;
+      const rc = Number(riskyCodec(x.s)) - Number(riskyCodec(y.s)); // H.264 before AV1/HEVC/10-bit
+      if (rc) return rc;
+      const w = Number(webReadyFile(y.s)) - Number(webReadyFile(x.s)); // MP4 plays at once; MKV may need its end first
+      if (w) return w;
       const fx = Number(x.r <= budget), fy = Number(y.r <= budget);
       if (fx !== fy) return fy - fx; // keeps up with this connection
-      const t = tier(y.s) - tier(x.s); // healthy swarm
-      if (t) return t;
       const k = Number(qualityOf(x.s) === 'Unknown') - Number(qualityOf(y.s) === 'Unknown'); // a labelled release
       if (k) return k;
       if (fx && fy) return y.r - x.r; // both fit: the better picture
@@ -444,25 +486,31 @@ export default function Player() {
    * switch goes to whichever actually has peers.
    */
   const swarm = useRef(new Map<SourcedStream, { peers: number; speed: number; at: number }>());
+  const probing = useRef(new Set<SourcedStream>());
   const probeNext = useCallback((list: SourcedStream[]) => {
     for (const s of list.filter((x) => x.infoHash).slice(0, 3)) {
       const seen = swarm.current.get(s);
-      if (seen && Date.now() - seen.at < 5000) continue;
-      swarm.current.set(s, { peers: seen?.peers ?? 0, speed: seen?.speed ?? 0, at: Date.now() });
+      // one check per source at a time, at most every 15 s (open requests block the video's own)
+      if (probing.current.has(s) || (seen && Date.now() - seen.at < 15_000)) continue;
+      probing.current.add(s);
       fetch(torrentPath(s.infoHash!, s.fileIdx, '/stats'), { signal: AbortSignal.timeout(20_000) })
         .then((r) => (r.ok ? r.json() : null))
-        .then((st: { peers?: number; downloadSpeed?: number } | null) => { if (st) swarm.current.set(s, { peers: st.peers ?? 0, speed: st.downloadSpeed ?? 0, at: Date.now() }); })
-        .catch(() => {});
+        .then((st: { peers?: number; downloadSpeed?: number } | null) => { swarm.current.set(s, { peers: st?.peers ?? 0, speed: st?.downloadSpeed ?? 0, at: Date.now() }); })
+        .catch(() => swarm.current.set(s, { peers: 0, speed: 0, at: Date.now() }))
+        .finally(() => probing.current.delete(s));
     }
   }, []);
-  const chooseNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false) => {
-    const list = rankNext(current, ratio, lighterOnly);
+  const chooseNext = useCallback((current: SourcedStream, ratio: number | null, lighterOnly = false, anyWeight = false) => {
+    const list = rankNext(current, ratio, lighterOnly, anyWeight);
     probeNext(list);
     // Of the ones tried, the best-connected; a swarm that turned out empty is skipped
     const tried3 = list.slice(0, 3).filter((s) => swarm.current.has(s));
-    const live = tried3.filter((s) => swarm.current.get(s)!.peers >= 3).sort((a, b) => swarm.current.get(b)!.peers - swarm.current.get(a)!.peers);
-    if (live.length) return live[0];
-    return list.find((s) => !(swarm.current.get(s) && Date.now() - swarm.current.get(s)!.at > 15_000 && swarm.current.get(s)!.peers === 0)) ?? null;
+    // A lighter version only helps from a swarm at least half as strong as this one
+    const minPeers = lighterOnly ? Math.max(5, Math.round((statsRef.current?.peers ?? 0) / 2)) : 3;
+    const good = tried3.filter((s) => swarm.current.get(s)!.peers >= minPeers).sort((a, b) => swarm.current.get(b)!.peers - swarm.current.get(a)!.peers);
+    if (good.length) return good[0];
+    // Only a source known to have peers: jumping to one nobody has checked can land on a dead swarm
+    return lighterOnly ? null : tried3.find((s) => swarm.current.get(s)!.peers > 0) ?? null;
   }, [rankNext, probeNext]);
 
   // ---------- slow or dead torrent: move to the next good source on its own ----------
@@ -473,21 +521,33 @@ export default function Player() {
     if (!session || !stream || isLive || !(stream.infoHash || stream.torrentUrl)) return;
     tried.current.add(stream);
     let since: number | null = null;
+    // Progress = new data reaching the server for this file, the video's buffer growing, or the
+    // playhead moving. A source is only dropped when none of those happened for a while: a missing
+    // stats reply or one slow moment is not a dead source, and switching restarts from zero.
+    let progressAt = Date.now();
+    let last = { dl: -1, buf: 0, time: 0 };
+    let slowSince: number | null = null;
     const t = setInterval(() => {
       const { waiting: w, stats: st, time: now, error: err } = live.current;
-      if (!w && !err) { since = null; return; }
-      if (since === null) probeNext(rankNext(stream, keepUp.current));
+      const v = videoRef.current;
+      const buf = v && v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+      const dl = st?.downloaded ?? last.dl;
+      if ((last.dl >= 0 && dl > last.dl + 64 * 1024) || buf > last.buf + 0.2 || now > last.time + 0.2) progressAt = Date.now();
+      last = { dl: Math.max(dl, last.dl), buf, time: now };
+      if (!w && !err) { since = null; slowSince = null; return; }
+      if (since === null) probeNext(rankNext(stream, keepUp.current, false, true));
       since ??= Date.now();
-      // Patient, like Stremio: a source that has peers and is moving data is kept. Switching restarts
-      // peer discovery from zero, so jumping too soon is what made playback feel worse, not better.
-      const dead = !st || st.peers === 0;
-      const crawling = !dead && st!.downloadSpeed < 30_000;
-      const limit = err ? 0 : dead ? (now < 1 ? 40_000 : 25_000) : crawling ? 60_000 : Infinity;
-      if (Date.now() - since < limit) return;
-      const next = chooseNext(stream, keepUp.current);
+      // Moving, but too slowly to ever play (under 30 KB/s for a minute while waiting)
+      if (st && st.downloadSpeed < 30_000) slowSince ??= Date.now(); else slowSince = null;
+      const started = Boolean(v?.played.length) || now > 0.5;
+      const stalledFor = Date.now() - progressAt;
+      const stuck = stalledFor > (started ? 30_000 : 45_000);
+      const crawling = slowSince !== null && Date.now() - slowSince > 60_000;
+      if (!err && !stuck && !crawling) return;
+      const next = chooseNext(stream, keepUp.current, false, Boolean(err) || stuck);
       if (!next) return;
       clearInterval(t);
-      setToast('That source is slow, switching to a faster one…');
+      setToast(err ? 'That source couldn\u2019t play, trying another…' : stuck && !started ? 'That source isn\u2019t starting, trying another…' : 'That source is slow, switching to a faster one…');
       window.setTimeout(() => setToast(null), 4000);
       startPlayback({ ...session, stream: next, startAt: now });
     }, 2000);
@@ -512,7 +572,9 @@ export default function Player() {
       const next = chooseNext(stream, ratio ?? (longWait ? 0.5 : null), true);
       setLighter(next);
       if (!next) return;
-      if (ratio !== null) reportBandwidth((neededRate(stream, duration || 6600) ?? 0) * ratio);
+      // Streaming on this computer, a slow film means a slow swarm, not a slow connection: don't
+      // let one weak torrent make every next film start in a lighter version
+      if (ratio !== null && !streamingLocally()) reportBandwidth((neededRate(stream, duration || 6600) ?? 0) * ratio);
       // Switch by itself after ~30 s of struggling, unless they asked to keep full quality
       if (profile?.prefs.keepQuality || Date.now() - since < 30_000) return;
       clearInterval(t);
@@ -544,16 +606,20 @@ export default function Player() {
       la.seekFraction(v.duration ? v.currentTime / v.duration : 0);
       void la.start().catch(() => {});
     };
-    // Start right away on a slow or unknown connection; otherwise only once playback stalls
+    // Only once the film is playing: loading ahead before the first frame competed with the
+    // player's own first requests (the browser allows few at once) and delayed the start.
+    // Then right away on a slow or unknown connection; otherwise only once playback stalls.
     const decide = () => {
       const bytes = streamHints(stream).bytes;
       const bitrate = bytes && v.duration ? (bytes * 8) / v.duration : undefined;
       const bw = bandwidth();
       if (bw === undefined || !bitrate || bw < bitrate * 3) begin();
     };
-    const onWaiting = () => { if (Date.now() - lastSeek.current > 4000) begin(); };
+    const onWaiting = () => { if (v.played.length && Date.now() - lastSeek.current > 4000) begin(); };
+    let decideTimer: ReturnType<typeof setTimeout> | undefined;
+    const onPlaying = () => { clearTimeout(decideTimer); decideTimer = setTimeout(decide, 5000); };
     const onSeeking = () => { if (la && v.duration) la.seekFraction(v.currentTime / v.duration); };
-    if (v.readyState >= 1) decide(); else v.addEventListener('loadedmetadata', decide, { once: true });
+    v.addEventListener('playing', onPlaying, { once: true });
     v.addEventListener('waiting', onWaiting);
     v.addEventListener('seeking', onSeeking);
     const onLeave = () => { void la?.clear(); }; // closing the tab clears it too (and app start, as a backstop)
@@ -564,8 +630,9 @@ export default function Player() {
       if (!la || !v.duration) return;
       const st = la.status;
       if (!st.total || !st.rate) return;
+      la.runningSince ??= Date.now();
       if (st.done) { if (holding) { holding = false; setHold(null); void v.play().catch(() => {}); } return; }
-      reportBandwidth(st.rate * 8);
+      if (!streamingLocally()) reportBandwidth(st.rate * 8);
       const bytesPerSec = st.total / v.duration;
       keepUp.current = st.rate / bytesPerSec; // the exact answer while loading ahead
       const pos = (v.currentTime / v.duration) * st.total;
@@ -575,7 +642,9 @@ export default function Player() {
         if (playAnyway.current) { holding = false; setHold(null); return; }
         if (ahead >= need) { holding = false; setHold(null); void v.play().catch(() => {}); }
         else setHold({ need, ahead, eta: (need - ahead) / st.rate });
-      } else if (!playAnyway.current && live.current.waiting && !v.paused && ahead < need && Date.now() - lastSeek.current > 4000) {
+      } else if (!playAnyway.current && live.current.waiting && !v.paused && ahead < need && Date.now() - lastSeek.current > 4000
+        // a rate measured over 20 s, not the first seconds while the swarm is still connecting
+        && Date.now() - la.runningSince > 20_000) {
         holding = true;
         v.pause();
         setHold({ need, ahead, eta: (need - ahead) / st.rate });
@@ -583,7 +652,8 @@ export default function Player() {
     }, 1000);
     return () => {
       clearInterval(tick);
-      v.removeEventListener('loadedmetadata', decide);
+      clearTimeout(decideTimer);
+      v.removeEventListener('playing', onPlaying);
       v.removeEventListener('waiting', onWaiting);
       v.removeEventListener('seeking', onSeeking);
       window.removeEventListener('pagehide', onLeave);
