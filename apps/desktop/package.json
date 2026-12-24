@@ -1,6 +1,6 @@
 {
   "name": "@moto/desktop",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Moto for Windows, macOS and Linux. Bundles the streaming server so torrents play locally.",
   "main": "main.cjs",
