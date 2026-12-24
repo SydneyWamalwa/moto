@@ -24,8 +24,22 @@ interface Entry { torrent: Torrent; lastUsed: number; ready: Promise<Torrent> }
  *  - the first and last pieces of a file are marked critical (container headers, mp4 moov atom)
  *  - range reads use createReadStream, which prioritises pieces right at the playhead
  */
+/**
+ * Small cloud servers (Render's free tier has a tenth of a CPU) spent it all checking pieces
+ * downloaded at 7 MB/s, and sent the video on to viewers at ~110 KB/s, less than a 1080p film
+ * needs. There, download is capped well above what playback needs, with fewer peer connections,
+ * so the CPU is left to serve the video. A computer running Moto keeps the full speed.
+ * TORRENT_DOWNLOAD_LIMIT (bytes/s, -1 = none) and TORRENT_MAX_CONNS override.
+ */
+const SMALL_SERVER = Boolean(process.env.RENDER) || process.env.TORRENT_PROFILE === 'light';
+const LIGHT = {
+  downloadLimit: Number(process.env.TORRENT_DOWNLOAD_LIMIT ?? (SMALL_SERVER ? 3 * 1024 * 1024 : -1)),
+  maxConns: Number(process.env.TORRENT_MAX_CONNS ?? (SMALL_SERVER ? 40 : 150)),
+};
+if (SMALL_SERVER) console.log(`[torrent] small-server profile: download limit ${LIGHT.downloadLimit > 0 ? `${(LIGHT.downloadLimit / 1048576).toFixed(1)} MB/s` : 'none'}, ${LIGHT.maxConns} connections per torrent`);
+
 class TorrentEngine {
-  private client = new WebTorrent({ maxConns: 150, dht: true, utp: false, lsd: true, webSeeds: true });
+  private client = new WebTorrent({ maxConns: LIGHT.maxConns, downloadLimit: LIGHT.downloadLimit, dht: true, utp: false, lsd: true, webSeeds: true });
   private entries = new Map<string, Entry>();
 
   constructor() {
