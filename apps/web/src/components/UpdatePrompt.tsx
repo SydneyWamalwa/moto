@@ -40,18 +40,26 @@ export function newer(a: string, b: string) {
   return false;
 }
 
-async function latestVersion(): Promise<string | null> {
+/**
+ * The latest release, and whether it carries a new Android app. A release can ship with the previous
+ * Android app (when the signing key wasn't at hand); that one is named Moto-Android.apk, and phones
+ * shouldn't be offered it as an update.
+ */
+type Latest = { v: string; androidApp: boolean };
+async function latestVersion(): Promise<Latest | null> {
   try {
-    const cached = JSON.parse(localStorage.getItem(CHECK_KEY) ?? 'null') as { at: number; v: string } | null;
-    if (cached && Date.now() - cached.at < CHECK_EVERY) return cached.v;
+    const cached = JSON.parse(localStorage.getItem(CHECK_KEY) ?? 'null') as { at: number; v: string; androidApp?: boolean } | null;
+    if (cached && typeof cached.androidApp === 'boolean' && Date.now() - cached.at < CHECK_EVERY) return { v: cached.v, androidApp: cached.androidApp };
   } catch { /* ignore */ }
   try {
     const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
     if (!r.ok) return null;
-    const v = String((await r.json()).tag_name ?? '').replace(/^v/, '');
+    const rel = await r.json();
+    const v = String(rel.tag_name ?? '').replace(/^v/, '');
     if (!v) return null;
-    localStorage.setItem(CHECK_KEY, JSON.stringify({ at: Date.now(), v }));
-    return v;
+    const androidApp = ((rel.assets ?? []) as { name: string }[]).some((a) => a.name === 'Ember-Android.apk');
+    localStorage.setItem(CHECK_KEY, JSON.stringify({ at: Date.now(), v, androidApp }));
+    return { v, androidApp };
   } catch {
     return null;
   }
@@ -65,8 +73,10 @@ export function UpdatePrompt() {
     const shell = detect();
     if (!shell) return;
     let live = true;
-    const check = () => void latestVersion().then((v) => {
-      if (!live || !v || !newer(v, shell.version)) return;
+    const check = () => void latestVersion().then((latest) => {
+      if (!live || !latest || !newer(latest.v, shell.version)) return;
+      if (shell.kind === 'android' && !latest.androidApp) return; // this release kept the previous Android app
+      const v = latest.v;
       if (sessionStorage.getItem(LATER_KEY) === v) return;
       setOffer({ kind: shell.kind, version: v });
     });
