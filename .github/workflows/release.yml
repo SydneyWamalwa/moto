@@ -32,7 +32,16 @@ jobs:
       - name: Create the tag if it's new
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "Tag $TAG exists"; exit 0; fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            # A version that was never published (its release is still a draft, e.g. a build failed)
+            # moves to this commit, so a fix can go into it; a published version is rebuilt as it is.
+            draft=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || echo true)
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$draft" = true ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+              echo "Moved unpublished tag $TAG to $GITHUB_SHA"
+            else echo "Tag $TAG exists"; fi
+            exit 0
+          fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
           echo "Created tag $TAG on $GITHUB_SHA"
       - uses: actions/checkout@v4

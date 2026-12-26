@@ -1,6 +1,8 @@
 node_modules/
 dist/
 build/
+# the desktop app's icons are source files, not build output
+!apps/desktop/build/
 .env
 .env.*
 !.env.example
