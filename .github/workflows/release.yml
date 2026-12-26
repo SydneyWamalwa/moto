@@ -1,7 +1,8 @@
 # Builds and publishes a release: the Windows installer and the Android app (phones and TVs).
 #
-# Start it by pushing a version tag:   git tag v0.2.5 && git push origin v0.2.5
-# or from the Actions tab (Release → Run workflow) with an existing tag, to rebuild it.
+# Start it by pushing a version tag (git tag v0.2.5 && git push origin v0.2.5), or from the Actions
+# tab: Release → Run workflow, with the version's tag. A tag that doesn't exist yet is created on
+# the commit the workflow runs from (normally the latest main); an existing tag is rebuilt as it is.
 #
 # The Android app must be signed with the same key as every earlier version, or phones and TVs
 # refuse to update it. The key lives in two repository secrets (Settings → Secrets and variables →
@@ -15,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to build, e.g. v0.2.4'
+        description: 'Version tag, e.g. v0.2.4 (created if new)'
         required: true
 
 permissions:
@@ -28,6 +29,12 @@ jobs:
   draft:
     runs-on: ubuntu-latest
     steps:
+      - name: Create the tag if it's new
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then echo "Tag $TAG exists"; exit 0; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
+          echo "Created tag $TAG on $GITHUB_SHA"
       - uses: actions/checkout@v4
         with: { ref: '${{ env.TAG }}' }
       - name: Create the draft release
