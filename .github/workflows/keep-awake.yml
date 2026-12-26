@@ -11,7 +11,26 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Visit the server
-        run: curl -fsS --max-time 120 --retry 2 https://moto-orwq.onrender.com/api/health -o /dev/null && echo awake
+        env:
+          URL: https://moto-orwq.onrender.com/api/health
+        run: |
+          # A deploy or restart answers 503 for a minute or two, so try a few times before failing.
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -sS --max-time 120 -D headers.txt -o body.txt -w '%{http_code}' "$URL" || echo 000)
+            if [ "$code" = "200" ]; then echo "awake"; exit 0; fi
+            echo "Attempt $attempt: HTTP $code"
+            sleep 45
+          done
+          # Still down: say why, so the failure can be fixed from the log.
+          routing=$(grep -i '^x-render-routing:' headers.txt | cut -d' ' -f2- | tr -d '\r')
+          echo "Render routing: ${routing:-none}"
+          echo "Response: $(head -c 300 body.txt)"
+          case "$routing" in
+            suspend*) echo "::error::Render has suspended the service ($routing). Open the Render dashboard: a suspended free service usually means its free hours for the month are used up, or a billing or policy notice. Resume it from the dashboard." ;;
+            no-deploy*|no-server*) echo "::error::Render has no running copy of the server ($routing). Open the service in Render and check Events and Logs for a failed deploy or a crash." ;;
+            *) echo "::error::The server answered HTTP $code. Check the service's Events and Logs in Render." ;;
+          esac
+          exit 1
