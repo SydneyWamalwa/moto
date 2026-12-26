@@ -8,7 +8,7 @@ import { setupTv } from './lib/tv';
 
 // Loaded-ahead video is temporary: clear anything a closed tab or crash left behind
 clearLoadedAhead();
-// Streaming from a Moto app on this computer, if one was set up in Settings and is running
+// Streaming from an Ember app on this computer, if one was set up in Settings and is running
 void checkLocalStreamer();
 setupTv();
 

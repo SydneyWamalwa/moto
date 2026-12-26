@@ -28,7 +28,7 @@ export default function Search() {
         <input value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus={!q} type="search" enterKeyHint="search"
           placeholder="Movies, shows, channels, people…" aria-label="Search" className="input rounded-full py-3 pl-10" />
       </form>
-      {!q ? <EmptyState icon={SearchIcon} title="Search Moto">Find movies, series, live channels, actors and actresses.</EmptyState> : <>
+      {!q ? <EmptyState icon={SearchIcon} title="Search Ember">Find movies, series, live channels, actors and actresses.</EmptyState> : <>
       <h1 className="px-4 font-display text-2xl font-extrabold tracking-tight sm:px-6 sm:text-3xl lg:px-8">Results for “{q}”</h1>
       {loading && !data?.length && <div className="space-y-3 px-4 sm:px-6 lg:px-8">{[1, 2].map((i) => <Skeleton key={i} className="h-64" />)}</div>}
       {!loading && !data?.length && <EmptyState icon={SearchX} title="No matches">Try a different spelling, or install more addons for wider coverage.</EmptyState>}

@@ -1,7 +1,7 @@
 /**
- * Moto addon protocol types.
+ * Ember addon protocol types.
  * These follow the open Stremio addon protocol so that any community addon
- * that speaks it can be installed into Moto by URL, and Moto addons work there too.
+ * that speaks it can be installed into Ember by URL, and Ember addons work there too.
  */
 
 export type ContentType = 'movie' | 'series' | 'tv' | 'channel' | 'person' | (string & {});
@@ -20,7 +20,7 @@ export interface CatalogDef {
   id: string;
   name: string;
   extra?: ExtraField[];
-  /** Moto extension: group catalogs together in the UI (e.g. "Streaming platforms"). */
+  /** Ember extension: group catalogs together in the UI (e.g. "Streaming platforms"). */
   group?: string;
 }
 
@@ -44,10 +44,10 @@ export interface Manifest {
   resources: (ResourceName | ResourceDef)[];
   idPrefixes?: string[];
   behaviorHints?: { configurable?: boolean; configurationRequired?: boolean; adult?: boolean; p2p?: boolean };
-  /** Moto extension: marks first-party addons in the UI. */
+  /** Ember extension: marks first-party addons in the UI. */
   official?: boolean;
   /**
-   * Moto extension: this addon forwards to these Stremio-protocol addons (base URLs). The app asks
+   * Ember extension: this addon forwards to these Stremio-protocol addons (base URLs). The app asks
    * them directly from the viewer's browser, and uses this addon as a fallback.
    */
   upstreams?: string[];
@@ -64,10 +64,10 @@ export interface MetaPreview {
   description?: string;
   releaseInfo?: string;
   imdbRating?: string;
-  /** Moto extension: where `imdbRating` really comes from when it isn't IMDb (e.g. "TMDB", "Trakt"). */
+  /** Ember extension: where `imdbRating` really comes from when it isn't IMDb (e.g. "TMDB", "Trakt"). */
   ratingSource?: string;
   genres?: string[];
-  /** Moto extension: country code for live channels. */
+  /** Ember extension: country code for live channels. */
   country?: string;
 }
 
@@ -89,15 +89,15 @@ export interface Meta extends MetaPreview {
   trailers?: { source: string; type: 'Trailer' | 'Clip' }[];
   videos?: Video[];
   links?: { name: string; category: string; url: string }[];
-  /** Moto extension: upcoming air date for the next episode. */
+  /** Ember extension: upcoming air date for the next episode. */
   nextAirDate?: string;
-  /** Moto extension: platforms the title is available on (Netflix, Showmax...). */
+  /** Ember extension: platforms the title is available on (Netflix, Showmax...). */
   providers?: { name: string; logo?: string }[];
-  /** Moto extension: cast with ids and photos (ids open person pages, e.g. "tmdbperson:123"). */
+  /** Ember extension: cast with ids and photos (ids open person pages, e.g. "tmdbperson:123"). */
   castFull?: CastMember[];
-  /** Moto extension (type "person"): filmography. */
+  /** Ember extension (type "person"): filmography. */
   credits?: Credit[];
-  /** Moto extension (type "person"). */
+  /** Ember extension (type "person"). */
   birthday?: string;
   deathday?: string;
   placeOfBirth?: string;
@@ -110,7 +110,7 @@ export interface Credit extends MetaPreview { character?: string; job?: string; 
 export interface Stream {
   /** Direct HTTP(S) URL (mp4, mkv, HLS m3u8, DASH). */
   url?: string;
-  /** Moto extension: URL of a .torrent file (resolved by the streaming server). */
+  /** Ember extension: URL of a .torrent file (resolved by the streaming server). */
   torrentUrl?: string;
   /** BitTorrent info hash. */
   infoHash?: string;
@@ -130,7 +130,7 @@ export interface Stream {
     videoSize?: number;
     proxyHeaders?: { request?: Record<string, string> };
   };
-  /** Moto extension: explicit quality tag (otherwise parsed from name/title). */
+  /** Ember extension: explicit quality tag (otherwise parsed from name/title). */
   quality?: Quality;
 }
 

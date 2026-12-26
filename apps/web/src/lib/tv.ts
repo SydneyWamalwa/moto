@@ -1,5 +1,5 @@
 /**
- * TV mode: Moto on Android TV, Google TV, Fire TV and TV boxes, driven by a remote.
+ * TV mode: Ember on Android TV, Google TV, Fire TV and TV boxes, driven by a remote.
  * The arrow keys move focus to the nearest control in that direction (spatial navigation),
  * OK/Enter presses it, and the remote's Back goes back. Focus is drawn large and red so it
  * can be seen from the sofa.

@@ -18,7 +18,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-                <!-- Shows Moto on the home screen of Android TV, Google TV, Fire TV and TV boxes -->
+                <!-- Shows Ember on the home screen of Android TV, Google TV, Fire TV and TV boxes -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>

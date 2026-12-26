@@ -3,7 +3,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypt
 import type { DB } from './db.js';
 
 /**
- * Moto Social: accounts, following, "watching now", activity and rankings.
+ * Ember Social: accounts, following, "watching now", activity and rankings.
  *
  * Privacy model
  *  - visibility 'everyone'  → anyone can see your activity on your profile
@@ -313,7 +313,7 @@ export function socialRouter(db: DB) {
   r.use((err: Error, req: Request, res: Response, _next: NextFunction) => {
     const cause = (err as { cause?: { code?: string; message?: string } }).cause;
     console.error(`[social] ${req.method} ${req.path} failed: ${err.message}${cause ? ` (${cause.code ?? cause.message})` : ''}`);
-    res.status(503).json({ error: 'Moto Social is having trouble reaching its database. Try again in a moment.' });
+    res.status(503).json({ error: 'Ember Social is having trouble reaching its database. Try again in a moment.' });
   });
 
   return r;

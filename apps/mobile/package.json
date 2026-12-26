@@ -2,7 +2,7 @@
   "name": "@moto/mobile",
   "version": "0.2.0",
   "private": true,
-  "description": "Moto for Android and iOS (Capacitor shell around the web app).",
+  "description": "Ember for Android and iOS (Capacitor shell around the web app).",
   "scripts": {
     "sync": "cap sync",
     "android": "cap add android && cap sync android && cap open android",

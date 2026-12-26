@@ -37,7 +37,7 @@ export default function Settings() {
       <AccountSection />
 
       <Section title="Playback" desc={`Preferences for ${profile.name}`}>
-        <Field label="Preferred quality" hint="Moto picks the closest stream to this. Lower it on slow or metered connections.">
+        <Field label="Preferred quality" hint="Ember picks the closest stream to this. Lower it on slow or metered connections.">
           <div className="inline-flex flex-wrap gap-2">
             {QUALITIES.map((q) => <button key={q} onClick={() => setPrefs({ quality: q })} className={`chip ${p.quality === q ? 'chip-active' : ''}`}>{q}</button>)}
           </div>
@@ -47,18 +47,18 @@ export default function Settings() {
             {REGIONS.map((r) => <option key={r} value={r}>{flag(r)} {countryName(r)}</option>)}
           </select>
         </Field>
-        <Field label="Audio language" hint="For releases with several languages (dubbed or dual audio), Moto starts on this one. You can switch any time from the player's settings button.">
+        <Field label="Audio language" hint="For releases with several languages (dubbed or dual audio), Ember starts on this one. You can switch any time from the player's settings button.">
           <select value={p.audioLang ?? 'en'} onChange={(e) => setPrefs({ audioLang: e.target.value })} className="input w-auto">
             <option value="original">Original (as released)</option>
             {SUBTITLE_LANGUAGES.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
           </select>
         </Field>
         <Toggle label="Autoplay next episode" value={p.autoplayNext} onChange={(v) => setPrefs({ autoplayNext: v })} />
-        <Toggle label="Keep full quality on slow internet" hint="Off: Moto plays a lighter version when your connection can't keep up, so it doesn't stop. On: it keeps your chosen quality and waits to load instead." value={p.keepQuality ?? false} onChange={(v) => setPrefs({ keepQuality: v })} />
+        <Toggle label="Keep full quality on slow internet" hint="Off: Ember plays a lighter version when your connection can't keep up, so it doesn't stop. On: it keeps your chosen quality and waits to load instead." value={p.keepQuality ?? false} onChange={(v) => setPrefs({ keepQuality: v })} />
         <Toggle label="Data saver" hint="Prefer 720p and below, cap live TV at 720p, and don't load movies ahead while playing." value={p.reduceData} onChange={(v) => setPrefs({ reduceData: v, quality: v ? '720p' : p.quality })} />
       </Section>
 
-      <Section title="Subtitles" desc="Moto finds subtitles from your addons (OpenSubtitles is on by default) and from inside torrents. You can also load your own .srt file while watching.">
+      <Section title="Subtitles" desc="Ember finds subtitles from your addons (OpenSubtitles is on by default) and from inside torrents. You can also load your own .srt file while watching.">
         <Field label="Subtitle language" hint="Shown first in the player and used when subtitles turn on automatically.">
           <select value={p.subtitles} onChange={(e) => setPrefs({ subtitles: e.target.value })} className="input w-auto">
             {SUBTITLE_LANGUAGES.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
@@ -81,7 +81,7 @@ export default function Settings() {
         </Field>
       </Section>
 
-      <Section title="Friends server" desc="Moto Social (following, friends’ activity, rankings) runs on your Moto server by default. To see friends who use a different server, everyone needs to point at the same one.">
+      <Section title="Friends server" desc="Ember Social (following, friends’ activity, rankings) runs on your Ember server by default. To see friends who use a different server, everyone needs to point at the same one.">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setSocialUrl(socialDraft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Users className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
@@ -89,7 +89,7 @@ export default function Settings() {
           </div>
           <button className="btn-primary">Save</button>
         </form>
-        <p className="text-xs text-ink-400">Use a hosted Moto server (e.g. <code>https://moto.example.com</code>) so friends on any device can find each other.</p>
+        <p className="text-xs text-ink-400">Use a hosted Ember server (e.g. <code>https://ember.example.com</code>) so friends on any device can find each other.</p>
       </Section>
 
       <Section title="Keyboard shortcuts" desc="On desktop, almost everything has a shortcut. Press ? anywhere to see them.">
@@ -98,7 +98,7 @@ export default function Settings() {
 
       <LocalStreaming />
 
-      <Section title="Streaming server" desc="The Moto server handles torrents, live TV proxying and the official addons. The desktop app runs one for you.">
+      <Section title="Streaming server" desc="The Ember server handles torrents, live TV proxying and the official addons. The desktop app runs one for you.">
         <form onSubmit={(e: FormEvent) => { e.preventDefault(); setServerUrl(draft.trim()); }} className="flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
             <Server className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
@@ -122,8 +122,8 @@ export default function Settings() {
 const DESKTOP_DOWNLOAD = 'https://github.com/SydneyWamalwa/moto/releases/latest';
 
 /**
- * Movies and episodes download on whichever machine runs the Moto server. The shared cloud server is
- * small, so the Moto desktop app on the viewer's own computer is much faster: it uses their own internet.
+ * Movies and episodes download on whichever machine runs the Ember server. The shared cloud server is
+ * small, so the Ember desktop app on the viewer's own computer is much faster: it uses their own internet.
  */
 function LocalStreaming() {
   const { streamUrl, setStreamUrl } = useSettings();
@@ -142,21 +142,21 @@ function LocalStreaming() {
   };
 
   return (
-    <Section title="Stream on this computer" desc="Movies and episodes download on the machine that streams them. With the Moto app on your computer they come straight over your own internet, so they start faster and stop buffering.">
+    <Section title="Stream on this computer" desc="Movies and episodes download on the machine that streams them. With the Ember app on your computer they come straight over your own internet, so they start faster and stop buffering.">
       {desktop ? (
-        <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-400" />You’re using the Moto app: everything streams on this computer.</p>
+        <p className="flex items-center gap-2 text-sm"><CheckCircle2 className="h-4 w-4 text-emerald-400" />You’re using the Ember app: everything streams on this computer.</p>
       ) : (
         <>
           <div className="flex flex-wrap gap-3">
             {streamUrl
               ? <button onClick={() => { setStreamUrl(''); setState('idle'); void checkLocalStreamer(); }} className="btn-ghost">Stop streaming on this computer</button>
-              : <button onClick={() => void find()} disabled={state === 'finding'} className="btn-primary">{state === 'finding' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}Use the Moto app on this computer</button>}
-            <a href={DESKTOP_DOWNLOAD} target="_blank" rel="noreferrer" className="btn-ghost"><Download className="h-4 w-4" />Get the Moto app for Windows, Mac or Linux</a>
+              : <button onClick={() => void find()} disabled={state === 'finding'} className="btn-primary">{state === 'finding' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}Use the Ember app on this computer</button>}
+            <a href={DESKTOP_DOWNLOAD} target="_blank" rel="noreferrer" className="btn-ghost"><Download className="h-4 w-4" />Get the Ember app for Windows, Mac or Linux</a>
           </div>
           <p className="mt-3 flex items-center gap-2 text-sm">
             {state === 'on' && <><CheckCircle2 className="h-4 w-4 text-emerald-400" />Streaming on this computer ({streamUrl.replace(/^https?:\/\//, '')}).</>}
-            {state === 'off-air' && <><XCircle className="h-4 w-4 text-amber-300" /><span className="text-ink-300">The Moto app isn’t running, so Moto is using the cloud server for now. Open the app and this switches back on its own.</span></>}
-            {state === 'missing' && <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Couldn’t find the Moto app on this computer. Install it, open it, then try again. If your browser asks to access devices on your network, choose Allow.</span></>}
+            {state === 'off-air' && <><XCircle className="h-4 w-4 text-amber-300" /><span className="text-ink-300">The Ember app isn’t running, so Ember is using the cloud server for now. Open the app and this switches back on its own.</span></>}
+            {state === 'missing' && <><XCircle className="h-4 w-4 text-moto-500" /><span className="text-ink-300">Couldn’t find the Ember app on this computer. Install it, open it, then try again. If your browser asks to access devices on your network, choose Allow.</span></>}
           </p>
         </>
       )}

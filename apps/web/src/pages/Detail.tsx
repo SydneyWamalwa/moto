@@ -92,7 +92,7 @@ export default function Detail() {
   const runtimeSec = runtimeSeconds(meta?.runtime, type);
   const ranked = useMemo(() => rankStreams(streams, prefQuality, { bandwidth: bw, runtimeSec, keepQuality }), [streams, prefQuality, bw, runtimeSec, keepQuality]);
   const netNote = bw !== undefined && bw < 6e6
-    ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Moto keeps your quality and loads ahead while you watch so it plays without stopping.`
+    ? `Your connection is slow (about ${(bw / 1e6).toFixed(1)} Mbps). Ember keeps your quality and loads ahead while you watch so it plays without stopping.`
     : undefined;
   const best = ranked[0];
   // what people browse: best quality first, most peers first within it
@@ -318,8 +318,8 @@ export default function Detail() {
       </div>
 
       {sharing && (
-        <ShareSheet title="Share to your story" filename={`moto-${meta.name.replace(/\W+/g, '-').toLowerCase()}.png`}
-          text={`${isLive ? 'Watching' : progress ? 'Watching' : 'Can’t wait to watch'} ${meta.name}${video ? ` S${video.season}E${video.episode}` : ''} on Moto 🔴`}
+        <ShareSheet title="Share to your story" filename={`ember-${meta.name.replace(/\W+/g, '-').toLowerCase()}.png`}
+          text={`${isLive ? 'Watching' : progress ? 'Watching' : 'Can’t wait to watch'} ${meta.name}${video ? ` S${video.season}E${video.episode}` : ''} on Ember 🔴`}
           url={publicLink(meta.id, meta.type)}
           render={() => renderNowWatching({
             title: meta.name, poster: meta.poster, background: meta.background, live: isLive, profileName: profile?.name,

@@ -19,7 +19,7 @@ export async function systemNotify(title: string, body: string, url: string, ico
   } catch { /* some browsers only allow notifications from a service worker */ }
 }
 
-/** Keeps "new episode" info fresh while Moto is open: on start, when you come back to the app, and every 15 minutes. */
+/** Keeps "new episode" info fresh while Ember is open: on start, when you come back to the app, and every 15 minutes. */
 export function useEpisodeWatcher() {
   const { addons, loading } = useLoadedAddons();
   const profile = useActiveProfile();

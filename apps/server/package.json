@@ -1,7 +1,7 @@
 {
   "name": "@moto/server",
   "version": "0.1.0",
-  "description": "Moto streaming server: low-latency torrent streaming, live TV proxy and built-in addons.",
+  "description": "Ember streaming server: low-latency torrent streaming, live TV proxy and built-in addons.",
   "type": "module",
   "main": "dist/index.js",
   "scripts": {

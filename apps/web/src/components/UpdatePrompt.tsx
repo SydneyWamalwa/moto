@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Download, X } from 'lucide-react';
 import { isTv } from '../lib/tv';
+import { serverUrl } from '../lib/server';
 
 /**
  * "Update available" for the installed apps. Both load this site, so the prompt reaches copies
@@ -9,7 +10,8 @@ import { isTv } from '../lib/tv';
  * download in the background and ask to restart), so they never see this.
  */
 const REPO = 'SydneyWamalwa/moto';
-const ASSET = { windows: 'Moto-Setup-Windows.exe', android: 'Moto-Android.apk' } as const;
+/** Which installer: the server's /windows and /apk links point at the latest release's file. */
+const ASSET = { windows: 'windows', android: 'apk' } as const;
 // (renamed: the first version cached "0.1.0 is latest" for 6 hours, from before 0.2.0 was published)
 const CHECK_KEY = 'moto.update.latest.v2';
 const CHECK_EVERY = 30 * 60_000;
@@ -79,17 +81,17 @@ export function UpdatePrompt() {
   // Not over a film that's playing; it appears again on the next screen
   if (!offer || pathname === '/watch') return null;
   const later = () => { sessionStorage.setItem(LATER_KEY, offer.version); setOffer(null); };
-  const href = `https://github.com/${REPO}/releases/latest/download/${ASSET[offer.kind]}`;
+  const href = `${serverUrl()}/${ASSET[offer.kind]}`; // the server finds the latest file
 
   return (
     <div role="dialog" aria-labelledby="update-title" className="fixed inset-x-3 bottom-20 z-50 mx-auto max-w-md rounded-2xl border border-white/10 bg-ink-900/95 p-4 shadow-2xl backdrop-blur sm:inset-x-auto sm:right-6 sm:bottom-6">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-moto-600"><Download className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
-          <p id="update-title" className="font-semibold">Moto {offer.version} is available</p>
+          <p id="update-title" className="font-semibold">Ember {offer.version} is available</p>
           <p className="mt-0.5 text-sm text-ink-300">
             {offer.kind === 'windows'
-              ? 'Download and run the installer. It updates Moto in place, and future updates will install themselves.'
+              ? 'Download and run the installer. It updates Ember in place, and future updates will install themselves.'
               : isTv()
                 ? <>In the Downloader app, enter <b className="text-white">moto-orwq.onrender.com/tv</b> and install. Your account and settings stay.</>
                 : 'Download the new app and open it to install over this one. Your account and settings stay.'}

@@ -73,7 +73,7 @@ function query(type: 'movie' | 'series') {
 
 async function fetchAll(type: 'movie' | 'series'): Promise<Item[]> {
   const url = `${ENDPOINT}?query=${encodeURIComponent(query(type))}`;
-  const init = { headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'Moto/0.1 (+https://github.com/SydneyWamalwa/moto)' } };
+  const init = { headers: { Accept: 'application/sparql-results+json', 'User-Agent': 'Ember/0.1 (+https://github.com/SydneyWamalwa/moto)' } };
   type Res = { results: { bindings: Record<string, { value: string }>[] } };
   let res: Res;
   try {

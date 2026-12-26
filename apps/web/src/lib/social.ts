@@ -3,7 +3,7 @@ import { useProfiles } from '../store/profiles';
 import { useSettings } from '../store/settings';
 import { serverUrl } from './server';
 
-/** Moto Social lives on the streaming server unless a separate community server is configured. */
+/** Ember Social lives on the streaming server unless a separate community server is configured. */
 export const socialBase = () => (useSettings.getState().socialUrl?.trim().replace(/\/+$/, '') || serverUrl()) + '/api/social';
 
 export function currentAccount() {

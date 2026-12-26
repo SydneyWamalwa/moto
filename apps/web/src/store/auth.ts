@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { SocialUser } from './social';
 
-/** The signed-in Moto account. One account holds all your profiles, library and settings. */
+/** The signed-in Ember account. One account holds all your profiles, library and settings. */
 interface AuthState {
   token: string | null;
   user: SocialUser | null;

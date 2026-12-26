@@ -7,9 +7,9 @@ import { engine } from '../torrent/engine.js';
 import { recentErrors } from '../util/errlog.js';
 
 /**
- * Admin dashboard API: who uses Moto, what they watch, and how the server and its upstreams are doing.
+ * Admin dashboard API: who uses Ember, what they watch, and how the server and its upstreams are doing.
  *
- * Access: signed-in Moto accounts whose username is in ADMIN_USERS (comma-separated). If ADMIN_USERS
+ * Access: signed-in Ember accounts whose username is in ADMIN_USERS (comma-separated). If ADMIN_USERS
  * isn't set, only the very first account ever created is an admin.
  */
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');

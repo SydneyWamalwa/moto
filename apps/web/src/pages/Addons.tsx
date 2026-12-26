@@ -35,7 +35,7 @@ export default function Addons() {
     <div className="mx-auto max-w-5xl px-4 pt-2 sm:px-6 lg:px-8">
       <h1 className="mb-2 font-display text-3xl font-extrabold tracking-tight">Addons</h1>
       <p className="mb-6 max-w-2xl text-sm text-ink-400">
-        Addons add catalogs, metadata, streams, live channels and subtitles. Moto speaks the open Stremio addon protocol, so thousands of community addons work out of the box —
+        Addons add catalogs, metadata, streams, live channels and subtitles. Ember speaks the open Stremio addon protocol, so thousands of community addons work out of the box —
         and you can build your own with <code className="rounded bg-white/10 px-1">@moto/addon-sdk</code>.
       </p>
 

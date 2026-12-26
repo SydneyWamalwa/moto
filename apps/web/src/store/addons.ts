@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 export interface InstalledAddon {
   /** Manifest URL for community addons. */
   url: string;
-  /** Slug of a first-party addon served by the Moto server (url is then derived). */
+  /** Slug of a first-party addon served by the Ember server (url is then derived). */
   official?: 'discover' | 'live' | 'opencinema' | 'mystreams';
   enabled: boolean;
   addedAt: number;
@@ -56,7 +56,7 @@ export const useAddons = create<AddonsState>()(persist((set) => ({
 }), {
   name: 'moto.addons',
   version: 3,
-  // Moto's own addons can be switched off but never go missing, even when an older saved or
+  // Ember's own addons can be switched off but never go missing, even when an older saved or
   // synced list (from another device or an earlier version) doesn't have them.
   merge: (persisted, current) => {
     const state = { ...current, ...(persisted as Partial<AddonsState>) };

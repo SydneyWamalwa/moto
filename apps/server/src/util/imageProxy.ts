@@ -11,7 +11,7 @@ imageRouter.get('/', async (req, res) => {
   const url = String(req.query.url ?? '');
   if (!/^https?:\/\//.test(url)) return res.status(400).end();
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Moto/0.1' } });
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Ember/0.1' } });
     const type = r.headers.get('content-type') ?? '';
     if (!r.ok || !type.startsWith('image/')) return res.status(415).end();
     const buf = Buffer.from(await r.arrayBuffer());

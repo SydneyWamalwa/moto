@@ -2,7 +2,7 @@ import { forwardRef, useId } from 'react';
 import type { LucideIcon, LucideProps } from 'lucide-react';
 
 /**
- * Moto Replay mark: a looping arrow around a play button. Vector redraw of the Replay logo.
+ * Ember Replay mark: a looping arrow around a play button. Vector redraw of the Replay logo.
  * Shapes are shared with the canvas share card (see lib/storyCard.ts).
  */
 export const REPLAY_PATHS = {
@@ -20,11 +20,11 @@ export const ReplayIcon = forwardRef<SVGSVGElement, LucideProps>(({ size = 24, s
   </svg>
 )) as unknown as LucideIcon;
 
-/** Full-colour Replay logo in Moto red, for headers and the Replay banner. */
+/** Full-colour Replay logo in Ember red, for headers and the Replay banner. */
 export function ReplayLogo({ size = 40, className = '' }: { size?: number; className?: string }) {
   const gid = `moto-replay-${useId().replace(/:/g, '')}`;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} role="img" aria-label="Moto Replay">
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} role="img" aria-label="Ember Replay">
       <defs>
         <linearGradient id={gid} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#ff5a68" /><stop offset="1" stopColor="#e5091f" />
@@ -37,7 +37,7 @@ export function ReplayLogo({ size = 40, className = '' }: { size?: number; class
   );
 }
 
-// ---------- Award icons (original artwork in Moto's style; not the academies' trademarked logos) ----------
+// ---------- Award icons (original artwork in Ember's style; not the academies' trademarked logos) ----------
 
 /** A laurel wreath: the universal "award" sign. Gold when won, silver-grey for nominations. */
 export function Laurel({ won, size = 18, className = '' }: { won: boolean; size?: number; className?: string }) {

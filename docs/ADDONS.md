@@ -1,9 +1,9 @@
-# Building Moto addons
+# Building Ember addons
 
-Moto addons are small HTTP services that answer JSON requests. The protocol is the open **Stremio addon protocol**, plus a few optional Moto extensions. That means:
+Ember addons are small HTTP services that answer JSON requests. The protocol is the open **Stremio addon protocol**, plus a few optional Ember extensions. That means:
 
-* any existing Stremio-protocol addon can be installed in Moto by URL, and
-* addons you build for Moto also work in other clients that speak the protocol.
+* any existing Stremio-protocol addon can be installed in Ember by URL, and
+* addons you build for Ember also work in other clients that speak the protocol.
 
 ## Endpoints
 
@@ -15,7 +15,7 @@ Moto addons are small HTTP services that answer JSON requests. The protocol is t
 | `/stream/{type}/{id}.json` | `{ streams: Stream[] }` |
 | `/subtitles/{type}/{id}.json` | `{ subtitles: Subtitle[] }` |
 
-`extra` is URL-encoded `key=value&key=value`. The common keys are `search`, `genre` and `skip`, and Moto also uses `country`, `provider` and `region`. Series video ids are `{metaId}:{season}:{episode}`.
+`extra` is URL-encoded `key=value&key=value`. The common keys are `search`, `genre` and `skip`, and Ember also uses `country`, `provider` and `region`. Series video ids are `{metaId}:{season}:{episode}`.
 
 ## A stream can be…
 
@@ -24,12 +24,12 @@ Moto addons are small HTTP services that answer JSON requests. The protocol is t
 { "url": "https://…/index.m3u8" }                   // HLS (live or VOD), adaptive quality
 { "infoHash": "08ada5…", "fileIdx": 0,              // BitTorrent
   "sources": ["tracker:udp://tracker.opentrackr.org:1337/announce"] }
-{ "torrentUrl": "https://…/file.torrent" }          // Moto extension
+{ "torrentUrl": "https://…/file.torrent" }          // Ember extension
 { "ytId": "dQw4w9WgXcQ" }                            // YouTube
 { "externalUrl": "https://www.netflix.com/title/…" } // opens the official app or site
 ```
 
-Set `quality` (`4K`, `1080p`, `720p`, `480p`, `SD`, `Live`) to control how Moto groups streams. If it's missing, Moto reads the quality from `name` and `title`. Put `👤 123` (seeders) and `💾 1.4 GB` in the `title` and Moto will show them.
+Set `quality` (`4K`, `1080p`, `720p`, `480p`, `SD`, `Live`) to control how Ember groups streams. If it's missing, Ember reads the quality from `name` and `title`. Put `👤 123` (seeders) and `💾 1.4 GB` in the `title` and Ember will show them.
 
 Live streams that need special headers can declare them:
 
@@ -37,13 +37,13 @@ Live streams that need special headers can declare them:
 { "url": "http://…/live.m3u8", "behaviorHints": { "notWebReady": true, "proxyHeaders": { "request": { "Referer": "https://example.tv" } } } }
 ```
 
-Moto then plays the stream through its own proxy, which adds the headers, fixes CORS and rewrites the playlist.
+Ember then plays the stream through its own proxy, which adds the headers, fixes CORS and rewrites the playlist.
 
-## Moto extensions (all optional)
+## Ember extensions (all optional)
 
 | Field | Where | Purpose |
 |---|---|---|
-| `official` | manifest | First-party badge (Moto addons only) |
+| `official` | manifest | First-party badge (Ember addons only) |
 | `group` | catalog | Groups catalogs in the UI |
 | `country` | meta preview | Country flag on channel cards |
 | `providers` | meta | "Also available on" chips |

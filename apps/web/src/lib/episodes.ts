@@ -5,7 +5,7 @@ import type { Profile, Progress } from '../store/profiles';
 import { useEpisodes, type SeriesStatus } from '../store/episodes';
 
 const key = (v: Pick<Video, 'season' | 'episode'>) => (v.season ?? 0) * 10000 + (v.episode ?? 0);
-/** Episode ids look like `<seriesId>:<season>:<episode>` across Moto, Cinemeta and stream addons. */
+/** Episode ids look like `<seriesId>:<season>:<episode>` across Ember, Cinemeta and stream addons. */
 export function parseEpisode(videoId?: string) {
   const m = videoId?.match(/:(\d+):(\d+)$/);
   return m ? { season: Number(m[1]), episode: Number(m[2]) } : null;

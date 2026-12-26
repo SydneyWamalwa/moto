@@ -5,7 +5,7 @@ import { TTLCache, fetchJson } from '../util/cache.js';
 import { config } from '../config.js';
 
 /**
- * Moto Live — free-to-air TV channels by country, from the community-maintained
+ * Ember Live — free-to-air TV channels by country, from the community-maintained
  * iptv-org index of publicly available streams (https://github.com/iptv-org/iptv).
  */
 /** The same index, served from three places: if one is unreachable from the server, try the next. */
@@ -41,7 +41,7 @@ const CATEGORIES = ['news', 'sports', 'entertainment', 'movies', 'series', 'musi
 export const liveManifest: Manifest = {
   id: 'app.moto.live',
   version: '1.0.0',
-  name: 'Moto Live',
+  name: 'Ember Live',
   description: 'Free live TV from every African country, the UK, the USA and the rest of the world. Browse by country and category.',
   types: ['tv'],
   resources: ['catalog', 'meta', 'stream'],
@@ -246,7 +246,7 @@ export const liveAddon = new AddonBuilder(liveManifest)
       const q = quality(s.quality);
       return {
         url: s.url,
-        name: `Moto Live\n${q}`,
+        name: `Ember Live\n${q}`,
         title: s.title ?? 'Live stream',
         quality: q,
         behaviorHints: Object.keys(request).length ? { notWebReady: true, proxyHeaders: { request } } : undefined,
@@ -260,8 +260,8 @@ export const liveAddon = new AddonBuilder(liveManifest)
     const yt = YOUTUBE_BY_CHANNEL.get(id.replace(/^iptv:/, ''));
     if (yt) {
       const videoId = await youtubeLiveId(yt);
-      if (videoId) out.unshift({ ytId: videoId, name: 'Moto Live\nYouTube', title: `${yt.name} · live on YouTube`, quality: 'Live' });
-      out.push({ externalUrl: `https://www.youtube.com/${yt.youtube}/live`, name: 'Moto Live\nYouTube', title: videoId ? 'Open on YouTube' : 'Off air right now · open on YouTube' });
+      if (videoId) out.unshift({ ytId: videoId, name: 'Ember Live\nYouTube', title: `${yt.name} · live on YouTube`, quality: 'Live' });
+      out.push({ externalUrl: `https://www.youtube.com/${yt.youtube}/live`, name: 'Ember Live\nYouTube', title: videoId ? 'Open on YouTube' : 'Off air right now · open on YouTube' });
     }
     return { streams: out, cacheMaxAge: yt ? 300 : 600 };
   })

@@ -1,9 +1,9 @@
 import { serverUrl } from './server';
 
 /**
- * How fast is the link between this device and the Moto server right now?
+ * How fast is the link between this device and the Ember server right now?
  * Combines a short speed test, what the player measures while streaming, and the browser's
- * own hints (Data Saver, 2G/3G), so Moto can pick streams the connection can keep up with.
+ * own hints (Data Saver, 2G/3G), so Ember can pick streams the connection can keep up with.
  */
 
 interface NetInfo { downlink?: number; effectiveType?: string; saveData?: boolean; addEventListener?: (t: string, f: () => void) => void }
@@ -43,7 +43,7 @@ export function constrained(): boolean {
 }
 
 let testing: Promise<number | undefined> | null = null;
-/** Download ~512 KB from the Moto server to measure the link. Reuses a recent result. */
+/** Download ~512 KB from the Ember server to measure the link. Reuses a recent result. */
 export function measureBandwidth(): Promise<number | undefined> {
   if (sample && Date.now() - sample.at < FRESH_MS) return Promise.resolve(sample.bps);
   testing ??= (async () => {

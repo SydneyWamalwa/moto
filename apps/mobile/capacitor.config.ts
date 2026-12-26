@@ -6,14 +6,14 @@ const pkg = JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')) as
 
 const config: CapacitorConfig = {
   appId: 'app.moto.mobile',
-  appName: 'Moto',
+  appName: 'Ember',
   webDir: '../web/dist',
   backgroundColor: '#07070a',
   server: {
-    // The app shows the hosted Moto (same accounts, addons and catalogs as the website, always up to
+    // The app shows the hosted Ember (same accounts, addons and catalogs as the website, always up to
     // date). The bundled copy in webDir is used only if this is removed.
     url: process.env.MOTO_WEB_URL ?? 'https://moto-orwq.onrender.com',
-    // Allows playing http:// live TV and talking to a Moto server on your local network.
+    // Allows playing http:// live TV and talking to an Ember server on your local network.
     androidScheme: 'http',
     cleartext: true,
   },

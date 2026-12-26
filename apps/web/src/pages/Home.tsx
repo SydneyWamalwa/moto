@@ -57,7 +57,7 @@ export default function Home() {
   const useDiscover = Boolean(discover && discoverReady.data);
   const addonsLoadingOrProbe = loading || discoverReady.loading;
 
-  // Hero: Moto Discover trending, else first catalog that has backgrounds (e.g. Cinemeta)
+  // Hero: Ember Discover trending, else first catalog that has backgrounds (e.g. Cinemeta)
   const heroSource = useMemo(() => {
     if (useDiscover) return { addon: discover!, catalog: discover!.manifest.catalogs.find((c) => c.id === 'trending' && c.type === 'movie')! };
     for (const a of addons) for (const c of a.manifest.catalogs) if ((c.type === 'movie' || c.type === 'series') && browsable(c) && a.manifest.id !== 'app.moto.opencinema') return { addon: a, catalog: c };
@@ -109,7 +109,7 @@ export default function Home() {
   const orderOf = (s: Section, i: number) => ranked?.get(s.key) ?? (isOpen(s) ? 1000 + i : i);
 
   if (!loading && !addons.length) {
-    return <EmptyState icon={Puzzle} title="No addons yet" action={<Link to="/addons" className="btn-primary">Browse addons</Link>}>Addons bring catalogs, metadata and streams into Moto. Install a few to get started.</EmptyState>;
+    return <EmptyState icon={Puzzle} title="No addons yet" action={<Link to="/addons" className="btn-primary">Browse addons</Link>}>Addons bring catalogs, metadata and streams into Ember. Install a few to get started.</EmptyState>;
   }
 
   return (
@@ -163,7 +163,7 @@ function PopularPeople() {
   );
 }
 
-/** "Friends watching now" + "Trending on Moto" — only when this profile is signed in to Moto Social. */
+/** "Friends watching now" + "Trending on Ember" — only when this profile is signed in to Ember Social. */
 function FriendsRows() {
   const account = useAccount();
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -187,7 +187,7 @@ function FriendsRows() {
       </ScrollRow>
     )}
     {top.length > 0 && (
-      <MetaRow title="🔥 Most watched on Moto this week" href="/friends?tab=rankings"
+      <MetaRow title="🔥 Most watched on Ember this week" href="/friends?tab=rankings"
         metas={top.slice(0, 20).map((r) => ({ id: r.id, type: r.type, name: r.name, poster: r.poster ?? undefined, releaseInfo: `#${r.rank} · ${r.viewers} watching` }))} />
     )}
   </>);

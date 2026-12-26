@@ -35,7 +35,7 @@ hlsRouter.get('/', async (req, res) => {
   let extra: Record<string, string> = {};
   if (h) { try { extra = JSON.parse(Buffer.from(h, 'base64url').toString()); } catch { /* ignore */ } }
 
-  const headers: Record<string, string> = { 'User-Agent': extra['User-Agent'] ?? 'Mozilla/5.0 Moto/0.1', ...extra };
+  const headers: Record<string, string> = { 'User-Agent': extra['User-Agent'] ?? 'Mozilla/5.0 Ember/0.1', ...extra };
   if (req.headers.range) headers.Range = req.headers.range;
 
   let upstream: Response;

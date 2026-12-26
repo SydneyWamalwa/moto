@@ -5,7 +5,7 @@ import { TRAKT_NETWORKS, traktAfrican, traktCatalog, traktMeta, traktPeopleCatal
 import { AFRICA_QID, AFRICA_ROWS, africanTitles, mergeById, postersFirst } from './africa.js';
 
 /**
- * Moto Discover — trending, African cinema, "Series on Netflix/Showmax/…", people and full metadata.
+ * Ember Discover — trending, African cinema, "Series on Netflix/Showmax/…", people and full metadata.
  * Data source: TMDB when TMDB_API_KEY is set, otherwise Trakt (TRAKT_CLIENT_ID — free and instant).
  */
 export const discoverSource: 'tmdb' | 'trakt' | null = config.tmdbKey ? 'tmdb' : config.traktClientId ? 'trakt' : null;
@@ -56,7 +56,7 @@ const catalogs: Manifest['catalogs'] = types.flatMap((type): Manifest['catalogs'
 export const discoverManifest: Manifest = {
   id: 'app.moto.discover',
   version: '1.0.0',
-  name: 'Moto Discover',
+  name: 'Ember Discover',
   description: `Trending titles, African cinema and catalogs for Netflix, Showmax, Prime Video, Disney+ and more. Metadata by ${discoverSource === 'trakt' ? 'Trakt' : 'TMDB'}.`,
   types: ['movie', 'series', 'person'],
   resources: ['catalog', { name: 'meta', types: ['movie', 'series', 'person'], idPrefixes: ['tmdb:', 'tt', 'tmdbperson:', 'trakt:', 'traktperson:'] }],
@@ -68,7 +68,7 @@ export const discoverManifest: Manifest = {
 type Raw = Record<string, any>;
 
 async function tmdb<T = Raw>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  if (!config.tmdbKey) throw new Error('TMDB_API_KEY is not set on the Moto server');
+  if (!config.tmdbKey) throw new Error('TMDB_API_KEY is not set on the Ember server');
   const qs = new URLSearchParams({ language: 'en-US' });
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v));
   const isBearer = config.tmdbKey.length > 40;

@@ -26,7 +26,7 @@ const EXTRA_URLS: string[] = [];
 // ═════════════════════════════════════════════════════════════════════════════════════════
 
 /**
- * Moto asks this addon for `/stream/{type}/{id}.json` whenever a movie or episode is opened.
+ * Ember asks this addon for `/stream/{type}/{id}.json` whenever a movie or episode is opened.
  * It asks every URL above at once, merges what comes back in any format (magnets, .torrent
  * URLs, direct files, HLS, YouTube, external links) and removes duplicate torrents.
  */

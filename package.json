@@ -2,7 +2,7 @@
   "name": "moto",
   "private": true,
   "version": "0.1.0",
-  "description": "Moto — stream everything. Movies, series and live TV from Africa and the world, powered by addons.",
+  "description": "Ember — stream everything. Movies, series and live TV from Africa and the world, powered by addons.",
   "workspaces": [
     "packages/*",
     "apps/server",

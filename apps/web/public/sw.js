@@ -1,4 +1,4 @@
-// Moto service worker: caches the app shell for instant start-up, and plays movies and episodes
+// Ember service worker: caches the app shell for instant start-up, and plays movies and episodes
 // from the pieces "load ahead" fetched into temporary storage (src/lib/loadAhead.ts); the app deletes
 // them when the player closes. Other API calls are never cached.
 const CACHE = 'moto-shell-v1';
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (e) => {
   })));
 });
 
-// "New episode" notifications: tapping one opens (or focuses) Moto on that episode.
+// "New episode" notifications: tapping one opens (or focuses) Ember on that episode.
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const url = new URL(e.notification.data?.url || './', self.registration.scope).href;

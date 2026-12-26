@@ -1,4 +1,4 @@
-// electron-builder afterPack hook (Windows): put Moto's icon and name into Moto.exe.
+// electron-builder afterPack hook (Windows): put Ember's icon and name into Ember.exe.
 //
 // electron-builder normally does this itself, but on Windows its tool for it ships in an archive
 // that needs symlink rights to unpack (Developer Mode or admin), so we turned that step off
@@ -16,12 +16,12 @@ exports.default = async function afterPack(context) {
     'version-string': {
       ProductName: info.productName,
       FileDescription: info.productName,
-      CompanyName: info.companyName || 'Moto',
-      LegalCopyright: `© ${new Date().getFullYear()} Moto`,
+      CompanyName: info.companyName || 'Ember',
+      LegalCopyright: `© ${new Date().getFullYear()} Ember`,
       OriginalFilename: `${info.productFilename}.exe`,
     },
     'file-version': info.version,
     'product-version': info.version,
   });
-  console.log(`  • Moto icon and name set on ${path.basename(exe)}`);
+  console.log(`  • Ember icon and name set on ${path.basename(exe)}`);
 };

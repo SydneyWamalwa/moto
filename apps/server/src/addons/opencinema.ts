@@ -2,7 +2,7 @@ import { AddonBuilder, type Manifest, type Meta, type MetaPreview, type Stream, 
 import { TTLCache, fetchJson } from '../util/cache.js';
 
 /**
- * Moto Open Cinema — films that are free to watch and share:
+ * Ember Open Cinema — films that are free to watch and share:
  *  - Blender Foundation open movies (Creative Commons), streamed over BitTorrent
  *  - Public-domain feature films from the Internet Archive, via direct HTTP or the Archive's torrents
  */
@@ -27,7 +27,7 @@ const BLENDER: (Meta & { infoHash: string })[] = [
 export const openCinemaManifest: Manifest = {
   id: 'app.moto.opencinema',
   version: '1.0.0',
-  name: 'Moto Open Cinema',
+  name: 'Ember Open Cinema',
   description: 'Open movies and public-domain classics you can stream and share freely — over BitTorrent or direct.',
   types: ['movie'],
   resources: ['catalog', 'meta', 'stream'],

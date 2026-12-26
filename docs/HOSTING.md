@@ -1,4 +1,4 @@
-# Put Moto online for free
+# Put Ember online for free
 
 This takes about 15 minutes. You'll end up with a link like `https://moto-xxxx.onrender.com` that you can send to friends.
 
@@ -8,7 +8,7 @@ You need three free accounts:
 |---|---|---|
 | **Trakt** | Movie & show catalogs, people, calendar | trakt.tv |
 | **Turso** | Keeps Friends accounts safe, even when the server restarts | turso.tech |
-| **Render** | Runs Moto on the internet | render.com |
+| **Render** | Runs Ember on the internet | render.com |
 
 ---
 
@@ -16,7 +16,7 @@ You need three free accounts:
 
 1. Sign in at **https://trakt.tv**.
 2. Open **https://trakt.tv/oauth/applications/new**.
-3. Fill in **Name**: `Moto`, and **Redirect uri**: `urn:ietf:wg:oauth:2.0:oob`. Leave the rest empty.
+3. Fill in **Name**: `Ember`, and **Redirect uri**: `urn:ietf:wg:oauth:2.0:oob`. Leave the rest empty.
 4. Click **Save App**.
 5. On the next page, copy the **Client ID** (the first long code). Keep it for Step 3.
 
@@ -49,7 +49,7 @@ You need three free accounts:
 
 4. Click **Apply** (or **Deploy Blueprint**). The first build takes about 5–10 minutes.
 5. When the status shows **Live**, open the link at the top of the page (`https://moto-xxxx.onrender.com`).
-6. To check it worked, open **Settings** in Moto. Under *Streaming server* it should say **catalogs by Trakt**, and the Home page should show **Made in Africa** and **Series on Netflix / Showmax** rows.
+6. To check it worked, open **Settings** in Ember. Under *Streaming server* it should say **catalogs by Trakt**, and the Home page should show **Made in Africa** and **Series on Netflix / Showmax** rows.
 
 **Changing a key later:** in Render, open the **moto** service → **Environment**, edit or add the value, then click **Save, rebuild, and deploy**.
 
@@ -66,11 +66,11 @@ You need three free accounts:
   * **Android (Chrome):** menu ⋮ → **Add to Home screen**
   * **iPhone (Safari):** Share → **Add to Home Screen**
 
-  Moto then opens like an app, with the Moto icon.
+  Ember then opens like an app, with the Ember icon.
 * Each person taps **Friends** → **Create account** to follow each other.
 
 ## Good to know
 
 * **Sleeping:** on the free plan the server sleeps after 15 minutes with no visitors. The next visit takes about a minute to wake it up. Everything is still there afterwards.
 * **Accounts:** stored in your Turso database, so they're kept through restarts and redeploys. Profiles, watchlists, history and Replay are saved on each person's own device.
-* **Torrents:** free hosting has limited bandwidth and may limit peer-to-peer traffic. Live TV, browsing, Friends and direct streams work well. For heavy torrent streaming, use the Moto desktop app.
+* **Torrents:** free hosting has limited bandwidth and may limit peer-to-peer traffic. Live TV, browsing, Friends and direct streams work well. For heavy torrent streaming, use the Ember desktop app.

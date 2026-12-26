@@ -1,14 +1,14 @@
 /**
- * A minimal Moto community addon.
+ * A minimal Ember community addon.
  * Run it:   node examples/hello-addon/index.mjs
- * Install:  paste http://127.0.0.1:7000/manifest.json on Moto's Addons page.
+ * Install:  paste http://127.0.0.1:7000/manifest.json on Ember's Addons page.
  */
 import { AddonBuilder, serveHTTP } from '@moto/addon-sdk';
 
 const manifest = {
   id: 'community.hello',
   version: '1.0.0',
-  name: 'Hello Moto',
+  name: 'Hello Ember',
   description: 'An example addon with one catalog and a direct stream.',
   types: ['movie'],
   catalogs: [{ type: 'movie', id: 'hello', name: 'Hello picks' }],

@@ -5,14 +5,14 @@
 │  Web UI      │ ───────────────────────▶ │ Community addons     │
 │ (React/Vite) │                          └──────────────────────┘
 │  web · PWA   │  /addons/*  /api/*       ┌──────────────────────┐   BitTorrent / DHT / WebRTC
-│  Electron    │ ───────────────────────▶ │ Moto server (Node)   │ ◀──────────────────────────▶ peers
+│  Electron    │ ───────────────────────▶ │ Ember server (Node)   │ ◀──────────────────────────▶ peers
 │  Capacitor   │ ◀─── video bytes ─────── │  torrent engine      │
 └──────────────┘   (HTTP range / fMP4)    │  live HLS proxy      │ ◀── free-to-air HLS
                                           │  official addons     │ ◀── TMDB, iptv-org, archive.org
                                           └──────────────────────┘
 ```
 
-## How Moto keeps start-up time and buffering low
+## How Ember keeps start-up time and buffering low
 
 **Torrents** (`apps/server/src/torrent`)
 
@@ -28,7 +28,7 @@
 **Live TV** (`apps/server/src/live`, `apps/web/src/pages/Player.tsx`)
 
 * hls.js with `lowLatencyMode`, a 20-second forward buffer, `liveSyncDurationCount: 3` and a high starting bandwidth estimate, so it picks a good quality right away.
-* Streams play **directly** first. Only if that fails on the network, the stream needs headers, or it's `http://` on an `https://` page does Moto switch to the proxy. The proxy passes segments through as they arrive instead of storing them first.
+* Streams play **directly** first. Only if that fails on the network, the stream needs headers, or it's `http://` on an `https://` page does Ember switch to the proxy. The proxy passes segments through as they arrive instead of storing them first.
 
 **The UI**
 
@@ -39,9 +39,9 @@
 
 ## Data
 
-Profiles, watchlists, favourites, history and settings are stored on the device (localStorage via zustand). Nothing leaves your device except requests to the addons you installed, and, only if a profile signs in to Moto Social, what that profile watches.
+Profiles, watchlists, favourites, history and settings are stored on the device (localStorage via zustand). Nothing leaves your device except requests to the addons you installed, and, only if a profile signs in to Ember Social, what that profile watches.
 
-## Moto Social (`apps/server/src/social`)
+## Ember Social (`apps/server/src/social`)
 
 * SQLite through Node's built-in `node:sqlite` (Node 22.5+); the file is set by `SOCIAL_DB`. If SQLite isn't available, the module switches itself off and the API returns 501.
 * Accounts use scrypt-hashed passwords. Sessions are random tokens, and only their SHA-256 hash is stored. Login and signup are rate-limited.

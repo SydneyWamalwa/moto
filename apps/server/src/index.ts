@@ -23,10 +23,26 @@ import { adminRouter } from './admin/routes.js';
 import { addonProxyRouter } from './util/addonProxy.js';
 import { officialAddons } from './addons/registry.js';
 
+
+const RELEASES = 'https://github.com/SydneyWamalwa/moto/releases/latest';
+let releaseCache: { at: number; assets: { name: string; browser_download_url: string }[] } | null = null;
+/** Download link of the latest release's file matching `pattern`; the releases page if it can't tell. */
+async function latestAsset(pattern: RegExp): Promise<string> {
+  try {
+    if (!releaseCache || Date.now() - releaseCache.at > 10 * 60_000) {
+      const r = await fetch('https://api.github.com/repos/SydneyWamalwa/moto/releases/latest', { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ember-server' }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) releaseCache = { at: Date.now(), assets: (await r.json()).assets ?? [] };
+    }
+    const hit = releaseCache?.assets.find((a) => pattern.test(a.name) && !a.name.endsWith('.blockmap'));
+    if (hit) return hit.browser_download_url;
+  } catch { /* GitHub unreachable: fall back to the releases page */ }
+  return RELEASES;
+}
+
 export async function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  // A Moto server on someone's own computer is called from the hosted site (https://…onrender.com).
+  // An Ember server on someone's own computer is called from the hosted site (https://…onrender.com).
   // Chrome only allows a public page to reach a local server if the preflight says so.
   app.use((req, res, next) => {
     if (req.method === 'OPTIONS' && req.headers['access-control-request-private-network']) res.setHeader('Access-Control-Allow-Private-Network', 'true');
@@ -43,7 +59,7 @@ export async function createApp() {
 
   app.get('/api/health', (_req, res) => {
     res.json({
-      name: 'Moto',
+      name: 'Ember',
       version: '0.1.0',
       tmdb: Boolean(config.tmdbKey),
       trakt: Boolean(config.traktClientId),
@@ -74,11 +90,11 @@ export async function createApp() {
   app.use('/api/admin', adminRouter(socialDb));
   app.use('/api/addon', addonProxyRouter);
   // Short links for typing on a TV remote (e.g. in the Downloader app): the latest Android/TV app and Windows installer
-  const release = 'https://github.com/SydneyWamalwa/moto/releases/latest/download';
-  app.get(['/tv', '/apk'], (_req, res) => res.redirect(302, `${release}/Moto-Android.apk`));
-  app.get('/windows', (_req, res) => res.redirect(302, `${release}/Moto-Setup-Windows.exe`));
+  // The file names come from the latest release itself (releases before the rename say Moto-…)
+  app.get(['/tv', '/apk'], async (_req, res) => res.redirect(302, await latestAsset(/\.apk$/i)));
+  app.get('/windows', async (_req, res) => res.redirect(302, await latestAsset(/\.exe$/i)));
   if (socialDb) app.use('/api/social', socialRouter(socialDb));
-  else app.use('/api/social', (_req, res) => res.status(501).json({ error: 'Moto Social is not enabled on this server' }));
+  else app.use('/api/social', (_req, res) => res.status(501).json({ error: 'Ember Social is not enabled on this server' }));
 
   for (const [slug, addon] of Object.entries(officialAddons)) {
     const handler = addonRequestHandler(addon);
@@ -96,9 +112,9 @@ export async function start(port = config.port): Promise<Server> {
   const app = await createApp();
   return new Promise((resolve) => {
     const server = app.listen(port, config.host, () => {
-      console.log(`\n  🔴 Moto streaming server  →  http://localhost:${port}`);
-      if (discoverSource === 'trakt') console.log('  ✓  Moto Discover catalogs: Trakt');
-      else if (!discoverSource) console.log('  ⚠  No TRAKT_CLIENT_ID or TMDB_API_KEY: Moto Discover catalogs are off (Cinemeta still works). Get a free Trakt Client ID at https://trakt.tv/oauth/applications/new');
+      console.log(`\n  🔴 Ember streaming server  →  http://localhost:${port}`);
+      if (discoverSource === 'trakt') console.log('  ✓  Ember Discover catalogs: Trakt');
+      else if (!discoverSource) console.log('  ⚠  No TRAKT_CLIENT_ID or TMDB_API_KEY: Ember Discover catalogs are off (Cinemeta still works). Get a free Trakt Client ID at https://trakt.tv/oauth/applications/new');
       keepAwake();
       resolve(server);
     });

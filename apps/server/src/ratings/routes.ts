@@ -37,7 +37,7 @@ const na = (v?: string) => (v && v !== 'N/A' ? v : undefined);
 ratingsRouter.get('/:imdbId', async (req, res) => {
   const id = req.params.imdbId.split(':')[0];
   if (!/^tt\d{5,10}$/.test(id)) return res.status(400).json({ error: 'An IMDb id (tt…) is required' });
-  if (!config.omdbKey) return res.status(501).json({ error: 'OMDB_API_KEY is not set on the Moto server' });
+  if (!config.omdbKey) return res.status(501).json({ error: 'OMDB_API_KEY is not set on the Ember server' });
   try {
     const url = `https://www.omdbapi.com/?i=${id}&plot=short&apikey=${config.omdbKey}`;
     const d = await cache.get(url, () => fetchJson<Omdb>(url)) as Omdb;

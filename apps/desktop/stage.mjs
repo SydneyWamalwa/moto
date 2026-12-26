@@ -1,4 +1,4 @@
-// Builds the Moto desktop installers.
+// Builds the Ember desktop installers.
 //
 // npm workspaces link @moto/server and @moto/addon-sdk into node_modules as symlinks to folders
 // outside this app, which electron-builder refuses to package. So we assemble a self-contained copy
@@ -34,7 +34,7 @@ for (const f of ['main.cjs', 'preload.cjs', 'build']) cpSync(join(here, f), join
 const deps = Object.fromEntries(Object.entries({ ...server.dependencies, ...desktop.dependencies }).filter(([n]) => !n.startsWith('@moto/')));
 writeFileSync(join(stage, 'package.json'), JSON.stringify({
   name: 'moto-desktop',
-  productName: 'Moto',
+  productName: 'Ember',
   version: desktop.version,
   description: desktop.description,
   author: desktop.author,
@@ -45,10 +45,10 @@ writeFileSync(join(stage, 'package.json'), JSON.stringify({
     ...desktop.build,
     directories: { output: join(here, 'out'), buildResources: 'build' },
     extraResources: [{ from: join(root, 'apps/web/dist'), to: 'web' }],
-    // stamps Moto's icon into Moto.exe (runs from the repo, where rcedit is installed)
+    // stamps Ember's icon into Ember.exe (runs from the repo, where rcedit is installed)
     afterPack: join(here, 'afterPack.cjs'),
     win: { ...desktop.build.win, icon: 'build/icon.ico' },
-    nsis: { installerIcon: 'build/icon.ico', uninstallerIcon: 'build/icon.ico', installerHeaderIcon: 'build/icon.ico', shortcutName: 'Moto' },
+    nsis: { installerIcon: 'build/icon.ico', uninstallerIcon: 'build/icon.ico', installerHeaderIcon: 'build/icon.ico', shortcutName: 'Ember' },
   },
 }, null, 2));
 
@@ -63,7 +63,7 @@ for (const [pkg, dir] of [[server, 'apps/server'], [sdk, 'packages/addon-sdk']])
   cpSync(join(root, dir, 'dist'), join(dest, 'dist'), { recursive: true });
 }
 // …and listed as dependencies: electron-builder only packs what package.json depends on, so
-// without this Moto 0.2.0 shipped without its streaming server
+// without this Ember 0.2.0 shipped without its streaming server
 const stagePkg = read(join(stage, 'package.json'));
 stagePkg.dependencies = { ...stagePkg.dependencies, [server.name]: server.version, [sdk.name]: sdk.version };
 writeFileSync(join(stage, 'package.json'), JSON.stringify(stagePkg, null, 2));
@@ -71,7 +71,7 @@ writeFileSync(join(stage, 'package.json'), JSON.stringify(stagePkg, null, 2));
 const args = process.argv.slice(2).join(' ');
 execSync(`npx electron-builder --projectDir "${stage}" --publish never ${args}`, { cwd: root, stdio: 'inherit' });
 // Never ship an app that can't stream: the packed app must contain the server and its entry file
-for (const dir of ['win-unpacked/resources', 'linux-unpacked/resources', 'mac/Moto.app/Contents/Resources']) {
+for (const dir of ['win-unpacked/resources', 'linux-unpacked/resources', 'mac/Ember.app/Contents/Resources']) {
   const asarFile = join(here, 'out', dir, 'app.asar');
   if (!existsSync(asarFile)) continue;
   const { listPackage } = createRequire(import.meta.url)('@electron/asar');

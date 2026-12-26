@@ -82,7 +82,7 @@ export function ImportStremio({ onDone }: { onDone: () => void }) {
           <form onSubmit={fromAccount} className="space-y-3">
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="Stremio email" autoComplete="off" className="input" />
             <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="Stremio password" autoComplete="off" className="input" />
-            <p className="text-xs text-ink-400">Moto signs in once to read your addon list, then signs out. Your Stremio password isn’t saved.</p>
+            <p className="text-xs text-ink-400">Ember signs in once to read your addon list, then signs out. Your Stremio password isn’t saved.</p>
             <button className="btn-primary" disabled={busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Get my addons'}</button>
           </form>
         )}

@@ -1,5 +1,5 @@
 # One-click free hosting on Render: https://render.com/deploy?repo=https://github.com/SydneyWamalwa/moto
-# Serves the web app, the streaming server, the official addons and Moto Social from one URL.
+# Serves the web app, the streaming server, the official addons and Ember Social from one URL.
 services:
   - type: web
     name: moto

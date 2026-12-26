@@ -32,7 +32,7 @@ input[type='range'].seek::-webkit-slider-thumb { -webkit-appearance: none; heigh
 input[type='range'].seek::-moz-range-thumb { height: 14px; width: 14px; border: 0; border-radius: 999px; background: #fff; }
 input[type='range'].seek::-webkit-slider-runnable-track { height: 4px; background: transparent; }
 
-/* Moto logo loader: the logo fills from the bottom while a video loads */
+/* Ember logo loader: the logo fills from the bottom while a video loads */
 .moto-fill { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
 .moto-fill-loop { transform-box: fill-box; transform-origin: 50% 100%; animation: moto-fill 1.8s cubic-bezier(.45, 0, .2, 1) infinite; }
 @keyframes moto-fill {

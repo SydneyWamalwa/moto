@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware';
 export interface SocialUser { username: string; displayName: string; avatar: string; color: string; bio?: string; visibility?: 'everyone' | 'followers' | 'private'; shareNow?: boolean }
 
 interface SocialState {
-  /** Moto Social account linked to each local profile (profileId → session). */
+  /** Ember Social account linked to each local profile (profileId → session). */
   accounts: Record<string, { token: string; user: SocialUser }>;
   link: (profileId: string, token: string, user: SocialUser) => void;
   unlink: (profileId: string) => void;

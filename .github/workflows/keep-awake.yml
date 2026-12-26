@@ -29,6 +29,7 @@ jobs:
           echo "Render routing: ${routing:-none}"
           echo "Response: $(head -c 300 body.txt)"
           case "$routing" in
+            suspend-by-user) echo "::error::The service is suspended in Render (suspend-by-user: someone pressed Suspend on it). Open dashboard.render.com, open the service and click Resume Service." ;;
             suspend*) echo "::error::Render has suspended the service ($routing). Open the Render dashboard: a suspended free service usually means its free hours for the month are used up, or a billing or policy notice. Resume it from the dashboard." ;;
             no-deploy*|no-server*) echo "::error::Render has no running copy of the server ($routing). Open the service in Render and check Events and Logs for a failed deploy or a crash." ;;
             *) echo "::error::The server answered HTTP $code. Check the service's Events and Logs in Render." ;;

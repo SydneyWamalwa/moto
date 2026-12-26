@@ -23,7 +23,7 @@ export function ReplayIndex() {
   if (!months.length) {
     return (
       <EmptyState icon={ReplayIcon} title="Your Replay starts now" action={<Link to="/" className="btn-primary">Start watching</Link>}>
-        Watch movies, shows and live TV, and Moto will build a recap of your top titles, actors and genres every month, plus a big one at the end of the year.
+        Watch movies, shows and live TV, and Ember will build a recap of your top titles, actors and genres every month, plus a big one at the end of the year.
       </EmptyState>
     );
   }
@@ -153,8 +153,8 @@ export default function ReplayStory() {
         )}
       </div>
       {sharing && (
-        <ShareSheet title="Share your Replay" filename={`moto-replay-${period}.png`}
-          text={`My ${stats.label} on Moto 🔴 ${fmtMinutes(stats.minutes)} watched${stats.topTitles[0] ? `, and my #1 was ${stats.topTitles[0].name}` : ''}. #MotoReplay`}
+        <ShareSheet title="Share your Replay" filename={`ember-replay-${period}.png`}
+          text={`My ${stats.label} on Ember 🔴 ${fmtMinutes(stats.minutes)} watched${stats.topTitles[0] ? `, and my #1 was ${stats.topTitles[0].name}` : ''}. #EmberReplay`}
           render={() => renderReplayCard(stats, profile.name)} onClose={() => setSharing(false)} />
       )}
     </div>
@@ -219,7 +219,7 @@ function buildSlides(s: ReplayStats): Slide[] {
     bg: 'bg-gradient-to-br from-moto-500 via-moto-700 to-ink-950',
     body: (<>
       <ReplayIcon className="mb-6 h-14 w-14 animate-fadeUp" />
-      <Kicker>{s.isYear ? 'Your year on Moto' : 'Your month on Moto'}</Kicker>
+      <Kicker>{s.isYear ? 'Your year on Ember' : 'Your month on Ember'}</Kicker>
       <Big className="mt-3 text-5xl sm:text-6xl">{s.label}<br />Replay</Big>
       <p className="mt-6 animate-fadeUp text-lg text-white/85 [animation-delay:.3s]">Let’s look back at everything you watched.</p>
     </>),

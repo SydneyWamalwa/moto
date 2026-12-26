@@ -23,7 +23,7 @@ export default function Discover() {
   const catalogs = useMemo(() => addons.flatMap((a) => a.manifest.catalogs
     .filter((c) => c.type === type && c.type !== 'person' && c.id !== 'search' && !c.extra?.some((e) => e.isRequired && e.name === 'search'))
     .map((c) => ({ addon: a, catalog: c, key: `${a.manifest.id}|${c.id}` })))
-    // "Popular" always comes first (Moto's own before other addons'), the rest keep their order
+    // "Popular" always comes first (Ember's own before other addons'), the rest keep their order
     .map((c, i) => ({ c, rank: /^popular$/i.test(c.catalog.id) || /^popular$/i.test(c.catalog.name) ? (c.addon.manifest.official ? 0 : 1) : 2, i }))
     .sort((x, y) => x.rank - y.rank || x.i - y.i).map((x) => x.c), [addons, type]);
 
@@ -93,7 +93,7 @@ export default function Discover() {
           <button key={c.key} onClick={() => update({ addon: c.addon.manifest.id, catalog: c.catalog.id, genre: null, provider: null, country: null, region: null })}
             className={`chip ${c.key === sel?.key ? 'chip-active' : ''}`} title={c.addon.manifest.name}>
             {c.catalog.name}
-            <span className="text-[10px] text-ink-400">{c.addon.manifest.name.replace(/^Moto /, '')}</span>
+            <span className="text-[10px] text-ink-400">{c.addon.manifest.name.replace(/^Ember /, '')}</span>
           </button>
         ))}
       </ScrollChips>

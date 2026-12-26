@@ -1,6 +1,6 @@
 /**
  * Cast to a TV.
- * - Moto app on a computer: the app's own server finds Chromecasts / Google TVs and DLNA smart TVs
+ * - Ember app on a computer: the app's own server finds Chromecasts / Google TVs and DLNA smart TVs
  *   (Samsung, LG, Sony…) on the Wi-Fi and the TV plays straight from this computer.
  * - Chrome / Edge on the website: the browser's own Cast picker (Remote Playback API).
  * - Safari: AirPlay.
@@ -117,7 +117,7 @@ export function CastControl({ videoRef, url, title, poster, fileName, duration, 
       if (e.name === 'NotAllowedError') return; // closed the picker
       notify(e.name === 'NotFoundError'
         ? 'No TV found. Make sure the TV or Chromecast is on the same Wi-Fi.'
-        : 'This video can\u2019t be cast from the browser. The Moto app for Windows can cast any film to Chromecast, Google TV and smart TVs.');
+        : 'This video can\u2019t be cast from the browser. The Ember app for Windows can cast any film to Chromecast, Google TV and smart TVs.');
     });
   };
 
@@ -173,7 +173,7 @@ export function CastControl({ videoRef, url, title, poster, fileName, duration, 
             <button onClick={() => void control('seek', (status?.time ?? lastTime.current) + 30)} className="btn-icon h-12 w-12" aria-label="Forward 30 seconds"><RotateCw className="h-5 w-5" /></button>
           </div>
           <button onClick={() => void stop()} className="btn mt-2 flex items-center gap-2"><Square className="h-4 w-4" /> Stop casting, watch here</button>
-          <p className="max-w-sm text-xs text-white/40">Keep Moto open on this computer while you watch: the TV plays the film from it.</p>
+          <p className="max-w-sm text-xs text-white/40">Keep Ember open on this computer while you watch: the TV plays the film from it.</p>
         </div>,
         document.getElementById('moto-player') ?? document.body,
       )}

@@ -1,5 +1,5 @@
 /**
- * Casting from the Moto app on a computer to a TV on the same network (Chromecast, Google TV,
+ * Casting from the Ember app on a computer to a TV on the same network (Chromecast, Google TV,
  * DLNA smart TVs). The TV fetches the video straight from this computer's streaming server.
  * Only answers this computer and the local network; off on a cloud server, which can't see your TVs.
  */
@@ -14,7 +14,7 @@ const CLOUD = Boolean(process.env.RENDER) || process.env.CAST === 'off';
 const PRIVATE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fe80:|fc|fd)/i;
 
 castRouter.use((req: Request, res: Response, next: NextFunction) => {
-  if (CLOUD) return res.status(501).json({ error: 'Casting works from the Moto app on a computer on the same Wi-Fi as the TV' });
+  if (CLOUD) return res.status(501).json({ error: 'Casting works from the Ember app on a computer on the same Wi-Fi as the TV' });
   const ip = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
   if (!PRIVATE.test(ip)) return res.status(403).json({ error: 'Casting is only available on your own network' });
   next();
@@ -55,7 +55,7 @@ castRouter.post('/play', async (req, res) => {
   const base = `http://${ip}:${req.socket.localPort}`;
   const ext = (fileName ?? '').split('.').pop()?.toLowerCase() ?? '';
   const at = Math.max(0, Number(startAt) || 0);
-  const media: MediaInfo = { url: `${base}${path}`, contentType: TYPES[ext] ?? 'video/mp4', title: String(title ?? 'Moto'), poster: typeof poster === 'string' && /^https?:/.test(poster) ? poster : undefined, startAt: at };
+  const media: MediaInfo = { url: `${base}${path}`, contentType: TYPES[ext] ?? 'video/mp4', title: String(title ?? 'Ember'), poster: typeof poster === 'string' && /^https?:/.test(poster) ? poster : undefined, startAt: at };
   const live: Live = { media, offset: 0 };
   // Chromecast plays MP4 and WebM; other files go out converted to MP4, starting at the right moment
   if (d.kind === 'chromecast' && !['mp4', 'm4v', 'webm'].includes(ext)) {

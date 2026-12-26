@@ -23,7 +23,7 @@ subtitlesRouter.get('/convert', async (req, res) => {
   const url = String(req.query.url ?? '');
   if (!/^https?:\/\//.test(url)) return res.status(400).end();
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Moto/0.1' } });
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'Ember/0.1' } });
     if (!r.ok) return res.status(502).end();
     const buf = Buffer.from(await r.arrayBuffer());
     if (buf.length > MAX) return res.status(413).end();

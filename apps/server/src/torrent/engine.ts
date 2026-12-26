@@ -34,7 +34,7 @@ const PARK_MS = 60_000;
  * Small cloud servers (Render's free tier has a tenth of a CPU) spent it all checking pieces
  * downloaded at 7 MB/s, and sent the video on to viewers at ~110 KB/s, less than a 1080p film
  * needs. There, download is capped well above what playback needs, with fewer peer connections,
- * so the CPU is left to serve the video. A computer running Moto keeps the full speed.
+ * so the CPU is left to serve the video. A computer running Ember keeps the full speed.
  * TORRENT_DOWNLOAD_LIMIT (bytes/s, -1 = none) and TORRENT_MAX_CONNS override.
  */
 const SMALL_SERVER = Boolean(process.env.RENDER) || process.env.TORRENT_PROFILE === 'light';

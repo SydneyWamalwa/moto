@@ -1,7 +1,7 @@
 import { useSettings } from '../store/settings';
 import type { Stream } from './types';
 
-/** Base URL of the Moto streaming server (torrents, live proxy, official addons). */
+/** Base URL of the Ember streaming server (torrents, live proxy, official addons). */
 export function serverUrl(): string {
   const s = useSettings.getState().serverUrl.trim().replace(/\/+$/, '');
   if (s) return s;
@@ -11,13 +11,13 @@ export function serverUrl(): string {
 
 declare global {
   interface Window {
-    /** Set by the Moto desktop app (apps/desktop/preload.cjs). */
+    /** Set by the Ember desktop app (apps/desktop/preload.cjs). */
     moto?: { platform: string; desktop: boolean; streamUrl?: string; version?: string; autoUpdate?: boolean };
   }
 }
 
 /**
- * Where torrents play from. Torrents download on whichever machine runs this server, so a Moto app
+ * Where torrents play from. Torrents download on whichever machine runs this server, so an Ember app
  * on the viewer's own computer (desktop app, or found from Settings) streams over their own internet,
  * far faster than a shared cloud server. Everything else (addons, catalogs, live TV) stays on serverUrl().
  */
@@ -33,7 +33,7 @@ export function streamUrl(): string {
   if (local && localAlive) return local;
   return serverUrl();
 }
-/** Streaming from this computer right now (desktop app or a local Moto found in Settings). */
+/** Streaming from this computer right now (desktop app or a local Ember found in Settings). */
 export const streamingLocally = () => streamUrl() !== serverUrl();
 
 /** Ports the desktop app listens on (11470 is left to Stremio, which many people also run). */
@@ -42,7 +42,7 @@ export const LOCAL_PORTS = [11475, 11476, 11477, 11478, 11479];
 async function isMoto(url: string, timeout = 1500) {
   try {
     const r = await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(timeout) });
-    return r.ok && (await r.json())?.name === 'Moto';
+    return r.ok && ['Ember', 'Moto'].includes((await r.json())?.name); // 'Moto': desktop apps from before the rename
   } catch {
     return false;
   }
@@ -53,7 +53,7 @@ export async function checkLocalStreamer(): Promise<boolean> {
   const desktop = typeof window !== 'undefined' ? window.moto?.streamUrl : undefined;
   if (desktop) {
     desktopAlive = await isMoto(desktop.replace(/\/+$/, ''), 3000);
-    if (!desktopAlive) console.error('[moto] the app\'s streaming server is not answering; using the cloud server');
+    if (!desktopAlive) console.error('[ember] the app\'s streaming server is not answering; using the cloud server');
     return desktopAlive;
   }
   const saved = useSettings.getState().streamUrl.trim().replace(/\/+$/, '');
@@ -61,7 +61,7 @@ export async function checkLocalStreamer(): Promise<boolean> {
   return localAlive;
 }
 
-/** Look for the Moto desktop app on this computer. Returns its address, or null. */
+/** Look for the Ember desktop app on this computer. Returns its address, or null. */
 export async function findLocalStreamer(): Promise<string | null> {
   const hits = await Promise.all(LOCAL_PORTS.map(async (p) => ((await isMoto(`http://127.0.0.1:${p}`, 2500)) ? `http://127.0.0.1:${p}` : null)));
   return hits.find(Boolean) ?? null;

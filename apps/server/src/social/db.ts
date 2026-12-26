@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { createClient, type Client, type InValue } from '@libsql/client';
 
 /**
- * Database for Moto Social. One small async interface over libSQL, which is SQLite either
+ * Database for Ember Social. One small async interface over libSQL, which is SQLite either
  *  - in a local file (desktop app, self-hosting), or
  *  - in the cloud on Turso (free plan), so accounts survive restarts on hosts like Render's free plan.
  */
@@ -103,7 +103,7 @@ function wrap(client: Client, remote: boolean): DB {
 
 /**
  * Opens the social database: Turso when `url` is a libsql:// (or https://) URL, otherwise a local file.
- * Returns null if it can't be opened, which turns Moto Social off instead of crashing the server.
+ * Returns null if it can't be opened, which turns Ember Social off instead of crashing the server.
  */
 export async function openDb(target: { url?: string; authToken?: string; file: string }): Promise<DB | null> {
   const remote = Boolean(target.url && /^(libsql|https?|wss?):/i.test(target.url));
@@ -118,7 +118,7 @@ export async function openDb(target: { url?: string; authToken?: string; file: s
       await client.execute('PRAGMA journal_mode = WAL');
     }
     await client.executeMultiple(SCHEMA);
-    console.log(`  ✓  Moto Social database: ${remote ? `Turso (${new URL(target.url!).host})` : target.file}`);
+    console.log(`  ✓  Ember Social database: ${remote ? `Turso (${new URL(target.url!).host})` : target.file}`);
     return wrap(client, remote);
   } catch (e) {
     console.warn(`[social] disabled: could not open the ${remote ? 'Turso' : 'local'} database.`, (e as Error).message);

@@ -32,7 +32,7 @@ export default function Friends() {
       </div>
     );
   }
-  if (health.data === 'disabled') return <EmptyState icon={Users} title="Social isn’t enabled">This Moto server has Moto Social turned off. Point the app to a community server in Settings.</EmptyState>;
+  if (health.data === 'disabled') return <EmptyState icon={Users} title="Social isn’t enabled">This Ember server has Ember Social turned off. Point the app to a community server in Settings.</EmptyState>;
   if (health.data === 'expired') return <div className="px-4 pt-6"><Header /><p className="mb-6 text-center text-sm text-amber-300">Your session expired. Please log in again.</p><SocialAuthCard /></div>;
 
   return (
@@ -57,7 +57,7 @@ function Header() {
     <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="flex items-center gap-3 font-display text-3xl font-extrabold tracking-tight"><Users className="h-7 w-7 text-moto-500" />Friends</h1>
-        <p className="mt-1 text-sm text-ink-400">See what your friends are watching, and what everyone on Moto can’t stop watching.</p>
+        <p className="mt-1 text-sm text-ink-400">See what your friends are watching, and what everyone on Ember can’t stop watching.</p>
       </div>
       {account && <Link to={`/u/${account.user.username}`} className="btn-ghost">@{account.user.username}</Link>}
     </div>
@@ -110,7 +110,7 @@ function RankingsTab() {
           <option value="">Everything</option><option value="movie">Movies</option><option value="series">Shows</option><option value="tv">Live TV</option>
         </select>
       </div>
-      <p className="mb-4 text-xs text-ink-400">{scope === 'friends' ? 'Ranked by how many people in your circle (you and the people you follow) watched each title.' : 'Ranked by how many Moto viewers watched each title. Names are never shown.'}</p>
+      <p className="mb-4 text-xs text-ink-400">{scope === 'friends' ? 'Ranked by how many people in your circle (you and the people you follow) watched each title.' : 'Ranked by how many Ember viewers watched each title. Names are never shown.'}</p>
       {loading && !data ? <div className="space-y-2">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24" />)}</div>
         : error ? <p className="text-sm text-moto-400">{error.message}</p>
         : data?.length ? <RankingList items={data} scope={scope} />
@@ -130,7 +130,7 @@ function FindTab() {
         <Search className="pointer-events-none absolute left-3.5 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-400" />
         <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by username or name" className="input rounded-full pl-10" />
       </div>
-      <h2 className="mb-3 text-sm font-semibold text-ink-400">{debounced ? 'Results' : 'Popular on Moto'}</h2>
+      <h2 className="mb-3 text-sm font-semibold text-ink-400">{debounced ? 'Results' : 'Popular on Ember'}</h2>
       {loading && !data ? <Loader2 className="h-5 w-5 animate-spin text-moto-500" /> : (
         <ul className="space-y-2">
           {data?.map((u) => (
@@ -157,7 +157,7 @@ function PrivacyTab() {
     updateUser(profile.id, patch);
   };
   const options = [
-    { id: 'everyone', label: 'Everyone', desc: 'Anyone on Moto can see what you watch.' },
+    { id: 'everyone', label: 'Everyone', desc: 'Anyone on Ember can see what you watch.' },
     { id: 'followers', label: 'Followers', desc: 'Only people who follow you.' },
     { id: 'private', label: 'Only me', desc: 'Your activity is hidden. You still count anonymously in global rankings.' },
   ] as const;

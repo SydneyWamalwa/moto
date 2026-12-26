@@ -10,7 +10,7 @@ export const config = {
   traktApiUrl: (process.env.TRAKT_API_URL ?? 'https://api.trakt.tv').replace(/\/+$/, ''),
   /** Free key from https://www.omdbapi.com/apikey.aspx: IMDb, Rotten Tomatoes, Metacritic ratings and awards. */
   omdbKey: process.env.OMDB_API_KEY ?? '',
-  /** SQLite file for Moto Social (accounts, follows, activity). Set SOCIAL=off to disable. */
+  /** SQLite file for Ember Social (accounts, follows, activity). Set SOCIAL=off to disable. */
   socialDb: process.env.SOCIAL_DB ?? './data/social.db',
   /** Turso database URL (libsql://…) + token: keeps accounts safe on hosts whose disk resets (e.g. Render free). */
   socialDbUrl: process.env.TURSO_DATABASE_URL ?? '',

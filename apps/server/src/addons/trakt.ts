@@ -3,7 +3,7 @@ import { config } from '../config.js';
 import { TTLCache, fetchJson } from '../util/cache.js';
 
 /**
- * Trakt provider for Moto Discover. Needs only a Trakt "Client ID", which is free and instant:
+ * Trakt provider for Ember Discover. Needs only a Trakt "Client ID", which is free and instant:
  * create an app at https://trakt.tv/oauth/applications/new (redirect URI: urn:ietf:wg:oauth:2.0:oob).
  * Public endpoints only, so no user login or OAuth is involved.
  */
@@ -29,7 +29,7 @@ const kindOf = (type: string): Kind => (type === 'movie' ? 'movie' : 'show');
 const typeOf = (k: Kind) => (k === 'movie' ? 'movie' : 'series') as 'movie' | 'series';
 
 export async function trakt<T = Raw>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
-  if (!config.traktClientId) throw new Error('TRAKT_CLIENT_ID is not set on the Moto server');
+  if (!config.traktClientId) throw new Error('TRAKT_CLIENT_ID is not set on the Ember server');
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') qs.set(k, String(v));
   const url = `${config.traktApiUrl}${path}${qs.size ? `?${qs}` : ''}`;
@@ -38,7 +38,7 @@ export async function trakt<T = Raw>(path: string, params: Record<string, string
       'Content-Type': 'application/json',
       'trakt-api-version': '2',
       'trakt-api-key': config.traktClientId,
-      'User-Agent': 'Moto/0.1 (+https://github.com/SydneyWamalwa/moto)',
+      'User-Agent': 'Ember/0.1 (+https://github.com/SydneyWamalwa/moto)',
     },
   })) as Promise<T>;
 }

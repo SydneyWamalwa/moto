@@ -66,7 +66,7 @@ const supportsSubs = (a: LoadedAddon, type: string, id: string) => a.manifest.re
   return r.name === 'subtitles' && r.types.includes(type) && (!r.idPrefixes || r.idPrefixes.some((p) => id.startsWith(p)));
 });
 
-/** Subtitles from every installed subtitles addon (e.g. OpenSubtitles), converted to VTT by the Moto server. */
+/** Subtitles from every installed subtitles addon (e.g. OpenSubtitles), converted to VTT by the Ember server. */
 export async function fetchAddonSubtitles(addons: LoadedAddon[], type: string, id: string): Promise<SubTrack[]> {
   const results = await Promise.allSettled(addons.filter((a) => supportsSubs(a, type, id)).map(async (a) => {
     const r = await fetch(`${a.base}/subtitles/${type}/${encodeURIComponent(id)}.json`, { signal: AbortSignal.timeout(15000) });

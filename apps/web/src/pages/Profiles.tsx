@@ -69,7 +69,7 @@ function ProfileEditor({ initial, onSave, onCancel, onDelete, canCancel }: {
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave({ name: name.trim(), avatar, color, kids }); }}
       className="card mt-12 w-full max-w-md p-6 animate-fadeUp">
-      <h1 className="font-display text-2xl font-bold">{initial ? 'Edit profile' : canCancel ? 'Add a profile' : 'Welcome to Moto'}</h1>
+      <h1 className="font-display text-2xl font-bold">{initial ? 'Edit profile' : canCancel ? 'Add a profile' : 'Welcome to Ember'}</h1>
       {!canCancel && <p className="mt-1 text-sm text-ink-400">Create your profile to start. Each profile gets its own watchlist, favourites, history and calendar.</p>}
       <div className="mt-6 flex justify-center"><Avatar profile={{ avatar, color }} size={104} /></div>
       <label className="mt-6 block text-sm font-semibold">Name

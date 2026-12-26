@@ -69,7 +69,7 @@ export function StreamList({ streams, loading, onPlay, help, note }: { streams: 
                     <span className="text-ink-300">{s.addonName}</span>
                     {seeders !== undefined && <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{seeders}</span>}
                     {bytes !== undefined && <span className="inline-flex items-center gap-1"><HardDrive className="h-3 w-3" />{formatBytes(bytes)}</span>}
-                    {p2p && !browserCanPlay(s) && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300" title="This browser can't show this video format directly, so Moto converts it. It may take longer to start.">Converted</span>}
+                    {p2p && !browserCanPlay(s) && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300" title="This browser can't show this video format directly, so Ember converts it. It may take longer to start.">Converted</span>}
                   </p>
                 </div>
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/10 transition group-hover:bg-moto-600"><Play className="h-4 w-4 fill-white" /></span>

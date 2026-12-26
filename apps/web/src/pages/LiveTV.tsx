@@ -29,7 +29,7 @@ export default function LiveTV() {
   const [q, setQ] = useState('');
   const profile = useActiveProfile();
 
-  // Any installed addon with "tv" catalogs; Moto Live first.
+  // Any installed addon with "tv" catalogs; Ember Live first.
   const live = addons.find((a) => a.manifest.id === 'app.moto.live');
   const otherTv = addons.filter((a) => a !== live && a.manifest.catalogs.some((c) => c.type === 'tv'));
   const catalog = live?.manifest.catalogs.find((c) => c.id === region);
@@ -46,7 +46,7 @@ export default function LiveTV() {
   const channels = useAsync(async () => (live && catalog ? fetchCatalog(live, catalog, extra) : []), [live?.base, region, country, genre, q, profile?.kids]);
 
   if (!loading && !live && !otherTv.length) {
-    return <EmptyState icon={Tv} title="No live TV addon">Enable <b>Moto Live</b> on the Addons page to watch channels from across Africa, the UK and the USA.</EmptyState>;
+    return <EmptyState icon={Tv} title="No live TV addon">Enable <b>Ember Live</b> on the Addons page to watch channels from across Africa, the UK and the USA.</EmptyState>;
   }
 
   return (
@@ -104,7 +104,7 @@ export default function LiveTV() {
           {Array.from({ length: 24 }, (_, i) => <Skeleton key={i} className="aspect-square" />)}
         </div>
       ) : channels.error ? (
-        <p className="py-12 text-center text-sm text-ink-400">Couldn’t load channels. Check that your Moto server is online in Settings.</p>
+        <p className="py-12 text-center text-sm text-ink-400">Couldn’t load channels. Check that your Ember server is online in Settings.</p>
       ) : channels.data?.length ? (
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 md:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10">
           {channels.data.map((m) => live && <ChannelCard key={m.id} meta={m} addon={live} />)}

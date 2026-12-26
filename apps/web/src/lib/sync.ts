@@ -7,7 +7,7 @@ import { useAuth } from '../store/auth';
 import { social, socialBase } from './social';
 
 /**
- * Keeps your profiles, watchlists, favourites, progress, addons and preferences in your Moto account,
+ * Keeps your profiles, watchlists, favourites, progress, addons and preferences in your Ember account,
  * so they survive a cleared browser and follow you to every device.
  */
 type Persisted = { persist: { getOptions: () => { name?: string }; rehydrate: () => Promise<void> | void } ; subscribe: (fn: () => void) => () => void };

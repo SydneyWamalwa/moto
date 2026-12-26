@@ -5,10 +5,10 @@ interface SettingsState {
   /** Empty = same origin as the app (when the server serves the web UI) */
   serverUrl: string;
   setServerUrl: (u: string) => void;
-  /** Optional separate Moto Social server, so many people's apps share one community. Empty = streaming server. */
+  /** Optional separate Ember Social server, so many people's apps share one community. Empty = streaming server. */
   socialUrl: string;
   setSocialUrl: (u: string) => void;
-  /** A Moto app on this computer that plays torrents over this device's own connection. Empty = off. */
+  /** An Ember app on this computer that plays torrents over this device's own connection. Empty = off. */
   streamUrl: string;
   setStreamUrl: (u: string) => void;
 }

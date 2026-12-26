@@ -187,7 +187,7 @@ export default function Player() {
         if (stream.ytId) return setSource({ kind: 'youtube', id: stream.ytId });
 
         let infoHash = stream.infoHash;
-        // Moto app on this computer (set up in Settings): use it if it's running, else the cloud server
+        // Ember app on this computer (set up in Settings): use it if it's running, else the cloud server
         if ((infoHash || stream.torrentUrl) && (useSettings.getState().streamUrl || window.moto?.streamUrl)) await checkLocalStreamer();
         if (!infoHash && stream.torrentUrl) {
           setStatus('Loading torrent…');
@@ -371,7 +371,7 @@ export default function Player() {
           }, RECONNECT_DELAYS[n]);
           return;
         }
-        const giveUp = () => setError('Your browser can’t play this file format. Try another stream, or use the Moto desktop app.');
+        const giveUp = () => setError('Your browser can’t play this file format. Try another stream, or use the Ember desktop app.');
         // Never played: a format the browser can't open. Convert it, from this moment, with its real length
         const remux = (can?: boolean) => {
           if (!can || !stream?.infoHash) return giveUp();
@@ -407,7 +407,7 @@ export default function Player() {
         window.setTimeout(() => setToast(null), 4000);
         setSource({ kind: 'remux', base: torrentPath(hash, stream.fileIdx), duration: source.kind === 'remux' ? source.duration : (Number.isFinite(v.duration) ? v.duration : 0), transcode: true });
       } else {
-        setError('Your browser can’t show the picture of this video, only the sound. Try another stream, or use the Moto desktop app.');
+        setError('Your browser can’t show the picture of this video, only the sound. Try another stream, or use the Ember desktop app.');
       }
     };
     const onPlaying = () => { clearTimeout(timer); timer = setTimeout(check, 1500); };
@@ -604,7 +604,7 @@ export default function Player() {
       clearInterval(t);
       const size = streamHints(next).bytes;
       const q = qualityOf(next) === 'Unknown' ? '' : ` ${qualityOf(next)}`;
-      setToast(`Your connection is slow, so Moto switched to a lighter${q}${size ? ` (${formatBytes(size)})` : ''} version to keep playing`);
+      setToast(`Your connection is slow, so Ember switched to a lighter${q}${size ? ` (${formatBytes(size)})` : ''} version to keep playing`);
       window.setTimeout(() => setToast(null), 6000);
       tried.current.add(stream);
       startPlayback({ ...session, stream: next, startAt: live.current.time });
@@ -750,7 +750,7 @@ export default function Player() {
   // Flush when switching to another episode/stream, so time is credited to the right title.
   useEffect(() => () => flushRef.current(), [session]);
 
-  // ---------- Moto Social: tell friends what you're watching ----------
+  // ---------- Ember Social: tell friends what you're watching ----------
   const timeRef = useRef({ time: 0, duration: 0 });
   timeRef.current = { time, duration };
   const socialItem = useCallback((): SocialItem => {
@@ -1250,7 +1250,7 @@ export default function Player() {
                 <CastControl
                   videoRef={videoRef}
                   url={source.kind === 'remux' ? source.base : source.url}
-                  title={session?.video?.title ? `${session.meta.name} · ${session.video.title}` : session?.meta.name ?? 'Moto'}
+                  title={session?.video?.title ? `${session.meta.name} · ${session.video.title}` : session?.meta.name ?? 'Ember'}
                   poster={session?.meta.poster}
                   fileName={stats?.fileName}
                   duration={duration}
@@ -1272,8 +1272,8 @@ export default function Player() {
           onPick={(v) => void playVideo(v)} onClose={() => setEpisodesOpen(false)} onOpen={() => { setMenu(false); setEpisodesOpen(true); }} handle={uiVisible} />
       )}
       {sharing && (
-        <ShareSheet title="Share what you’re watching" filename="moto-now-watching.png"
-          text={`${isLive ? 'Watching live:' : 'Watching'} ${title} on Moto 🔴`}
+        <ShareSheet title="Share what you’re watching" filename="ember-now-watching.png"
+          text={`${isLive ? 'Watching live:' : 'Watching'} ${title} on Ember 🔴`}
           url={publicLink(session.meta.id, session.meta.type)}
           render={() => renderNowWatching({
             title: session.meta.name, poster: session.meta.poster, background: session.meta.background ?? session.video?.thumbnail, live: isLive, profileName: profile?.name,

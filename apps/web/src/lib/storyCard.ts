@@ -17,7 +17,7 @@ function loadImage(src?: string): Promise<HTMLImageElement | null> {
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    // Through the Moto image proxy so the canvas stays exportable (CORS-safe).
+    // Through the Ember image proxy so the canvas stays exportable (CORS-safe).
     img.src = src.startsWith('data:') ? src : `${serverUrl()}/api/img?url=${encodeURIComponent(src)}`;
     setTimeout(() => resolve(null), 8000);
   });
@@ -58,7 +58,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
 }
 
 function brand(ctx: CanvasRenderingContext2D, y = 120) {
-  // The Moto app icon: red gradient tile with the white flame + play mark.
+  // The Ember app icon: red gradient tile with the white flame + play mark.
   const g = ctx.createLinearGradient(80, y - 44, 168, y + 44);
   g.addColorStop(0, '#ff5a68'); g.addColorStop(0.55, '#e5091f'); g.addColorStop(1, '#a0000f');
   ctx.fillStyle = g;
@@ -70,7 +70,7 @@ function brand(ctx: CanvasRenderingContext2D, y = 120) {
   ctx.fillStyle = '#fff';
   ctx.font = `800 64px ${DISPLAY}`;
   ctx.textBaseline = 'middle';
-  ctx.fillText('moto', 192, y + 2);
+  ctx.fillText('ember', 192, y + 2);
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -151,7 +151,7 @@ export async function renderNowWatching(d: NowWatchingCard): Promise<Blob> {
   }
 
   ctx.font = `600 38px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.85)';
-  ctx.fillText(d.profileName ? `${d.profileName} is streaming on Moto` : 'Streaming on Moto', W / 2, H - 120);
+  ctx.fillText(d.profileName ? `${d.profileName} is streaming on Ember` : 'Streaming on Ember', W / 2, H - 120);
   ctx.textAlign = 'left';
   return toBlob(c);
 }
@@ -186,7 +186,7 @@ export async function renderReplayCard(s: ReplayStats, profileName?: string): Pr
   brand(ctx);
   drawReplayMark(ctx, W - 80 - 120, 70, 120);
   ctx.font = `700 40px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.8)';
-  ctx.fillText(`${profileName ? `${profileName}’s ` : 'My '}${s.isYear ? 'year' : 'month'} on Moto`, 80, 270);
+  ctx.fillText(`${profileName ? `${profileName}’s ` : 'My '}${s.isYear ? 'year' : 'month'} on Ember`, 80, 270);
   ctx.font = `800 104px ${DISPLAY}`; ctx.fillStyle = '#fff';
   ctx.fillText(`${s.label} Replay`.length > 18 ? s.label : `${s.label} Replay`, 80, 390);
 
@@ -240,7 +240,7 @@ export async function renderReplayCard(s: ReplayStats, profileName?: string): Pr
   ctx.fillText(s.persona.title, 120, py + 136);
 
   ctx.font = `600 36px ${BODY}`; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center';
-  ctx.fillText('Get your Replay on Moto', W / 2, H - 80);
+  ctx.fillText('Get your Replay on Ember', W / 2, H - 80);
   ctx.textAlign = 'left';
   return toBlob(c);
 }

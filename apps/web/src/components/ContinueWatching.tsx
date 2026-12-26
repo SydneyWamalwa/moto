@@ -31,7 +31,7 @@ export function continueItems(progress: Record<string, Progress>, status: Record
       items.push({ ...base, image: (upToDate && st.next?.thumbnail) || base.image, videoId: nextId, label: `Next: ${label}`, sub: left > 1 ? `${left} episodes to go` : undefined, newCount: fresh, sortAt: Math.max(p.updatedAt, fresh ? Date.parse(st?.latestReleased ?? '') || 0 : 0) });
     }
   }
-  // Watchlist shows that dropped new episodes, even if you haven't started them on Moto.
+  // Watchlist shows that dropped new episodes, even if you haven't started them on Ember.
   for (const w of watchlist) {
     const st = status[w.id];
     if (w.type !== 'series' || progress[w.id] || !st?.newCount || !st.next) continue;

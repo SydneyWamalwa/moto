@@ -35,7 +35,7 @@ addonProxyRouter.get('/', async (req, res) => {
     for (let hop = 0; hop < 4; hop++) {
       if (!/^https?:$/.test(target.protocol)) return res.status(400).json({ error: 'Only http(s) addons' });
       if (!(await publicHost(target.hostname).catch(() => false))) return res.status(403).json({ error: `${target.hostname} is not allowed or can't be resolved` });
-      r = await fetch(target, { redirect: 'manual', headers: { Accept: 'application/json', 'User-Agent': 'Moto/0.1 (+addon proxy)' }, signal: AbortSignal.timeout(25_000) });
+      r = await fetch(target, { redirect: 'manual', headers: { Accept: 'application/json', 'User-Agent': 'Ember/0.1 (+addon proxy)' }, signal: AbortSignal.timeout(25_000) });
       const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
       if (!loc) break;
       target = new URL(loc, target);

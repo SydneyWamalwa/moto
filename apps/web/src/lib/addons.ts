@@ -23,7 +23,7 @@ export function normalizeAddonUrl(input: string) {
 
 /**
  * Addons that the browser can't call (no CORS headers, or plain http on an https page) are asked
- * through the Moto server instead. Direct first: it's faster and uses the viewer's own connection.
+ * through the Ember server instead. Direct first: it's faster and uses the viewer's own connection.
  */
 const viaServer = (url: string) => `${serverUrl()}/api/addon?url=${encodeURIComponent(url)}`;
 const ours = (url: string) => url.startsWith(serverUrl()) || (typeof location !== 'undefined' && url.startsWith(location.origin));
@@ -132,7 +132,7 @@ const streamKey = (s: Stream) => (s.infoHash ? `${s.infoHash.toLowerCase()}:${s.
 
 /**
  * Streams from one addon. An addon that forwards to others (`upstreams`, e.g. Torrentio) is asked
- * through those directly from this browser, on the viewer's own connection; the Moto server is
+ * through those directly from this browser, on the viewer's own connection; the Ember server is
  * only the fallback, since cloud servers are often blocked or rate-limited by such addons.
  */
 async function streamsFrom(a: LoadedAddon, type: string, id: string): Promise<Stream[]> {

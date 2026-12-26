@@ -60,7 +60,7 @@ export const riskyCodec = (s: SourcedStream) => /\b(x265|h\.?265|hevc|av1)\b|10.
  *  2. torrents with enough seeders (10+) to stream smoothly
  *  3. preferred quality (then nearest lower, then higher), H.264 before HEVC/AV1
  *  4. direct/HLS before P2P (no peer discovery delay)
- *  5. on a slow connection (same quality): MP4/WebM files, which Moto can save ahead on the device,
+ *  5. on a slow connection (same quality): MP4/WebM files, which Ember can save ahead on the device,
  *     then smaller files; otherwise more seeders
  * When the connection is known, files it can keep up with come first (the best quality that fits),
  * unless the person chose to keep full quality and wait.

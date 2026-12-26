@@ -40,7 +40,7 @@ export async function shareImage(blob: Blob, filename: string, text: string, url
     // Native plugins (@capacitor/share, @capacitor/filesystem in apps/mobile), exposed by the Capacitor bridge.
     const { Filesystem, Share } = cap()!.Plugins!;
     const { uri } = await Filesystem!.writeFile({ path: filename, data: await blobToBase64(blob), directory: 'CACHE' });
-    try { await Share!.share({ title: 'Moto', text, url, files: [uri] }); } catch { /* cancelled */ }
+    try { await Share!.share({ title: 'Ember', text, url, files: [uri] }); } catch { /* cancelled */ }
     return true;
   }
   const file = new File([blob], filename, { type: 'image/png' });
@@ -55,7 +55,7 @@ export function shareLink(target: 'whatsapp' | 'x', text: string, url?: string) 
   const full = url ? `${text} ${url}` : text;
   const href = target === 'whatsapp'
     ? `https://wa.me/?text=${encodeURIComponent(full)}`
-    : `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}${url ? `&url=${encodeURIComponent(url)}` : ''}&hashtags=MotoStream`;
+    : `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}${url ? `&url=${encodeURIComponent(url)}` : ''}&hashtags=WatchOnEmber`;
   window.open(href, '_blank', 'noopener');
 }
 

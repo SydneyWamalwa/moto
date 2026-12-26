@@ -109,7 +109,7 @@ export function RankingList({ items, scope }: { items: Ranked[]; scope: 'friends
   );
 }
 
-/** Sign up / log in to Moto Social and link it to the current profile. */
+/** Sign up / log in to Ember Social and link it to the current profile. */
 export function SocialAuthCard() {
   const profile = useActiveProfile();
   const link = useSocial((s) => s.link);
@@ -137,7 +137,7 @@ export function SocialAuthCard() {
     <form onSubmit={submit} className="card mx-auto w-full max-w-md p-6">
       <div className="mb-5 flex items-center gap-3">
         <Avatar profile={profile} size={48} />
-        <div><p className="font-display text-xl font-bold">{mode === 'signup' ? 'Join Moto Social' : 'Welcome back'}</p><p className="text-sm text-ink-400">Follow friends and see what they’re watching.</p></div>
+        <div><p className="font-display text-xl font-bold">{mode === 'signup' ? 'Join Ember Social' : 'Welcome back'}</p><p className="text-sm text-ink-400">Follow friends and see what they’re watching.</p></div>
       </div>
       <label className="block text-sm font-semibold">Username
         <div className="relative mt-2"><span className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-400">@</span>
@@ -150,7 +150,7 @@ export function SocialAuthCard() {
       {error && <p className="mt-3 text-sm text-moto-400">{error}</p>}
       <button disabled={busy} className="btn-primary mt-5 w-full py-3">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{mode === 'signup' ? 'Create account' : 'Log in'}</button>
       <p className="mt-4 text-center text-sm text-ink-400">
-        {mode === 'signup' ? 'Already have an account? ' : 'New to Moto Social? '}
+        {mode === 'signup' ? 'Already have an account? ' : 'New to Ember Social? '}
         <button type="button" onClick={() => { setMode(mode === 'signup' ? 'login' : 'signup'); setError(''); }} className="font-semibold text-moto-400 hover:underline">{mode === 'signup' ? 'Log in' : 'Sign up'}</button>
       </p>
       <p className="mt-4 text-center text-[11px] text-ink-400">You choose who sees your activity in Friends → Privacy. Global rankings never show your name.</p>

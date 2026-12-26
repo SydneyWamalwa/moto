@@ -9,7 +9,7 @@ export interface Addon {
 }
 
 /**
- * Fluent builder for Moto / Stremio-protocol addons.
+ * Fluent builder for Ember / Stremio-protocol addons.
  *
  * ```ts
  * const addon = new AddonBuilder(manifest)

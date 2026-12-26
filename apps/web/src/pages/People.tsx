@@ -65,8 +65,8 @@ export default function People() {
 
   if (!addonsLoading && !provider) {
     return (
-      <EmptyState icon={Users} title="People need Moto Discover">
-        Browsing actors and actresses uses the Moto Discover addon. Enable it on the Addons page and set a TMDB key on your Moto server.
+      <EmptyState icon={Users} title="People need Ember Discover">
+        Browsing actors and actresses uses the Ember Discover addon. Enable it on the Addons page and set a TMDB key on your Ember server.
       </EmptyState>
     );
   }
