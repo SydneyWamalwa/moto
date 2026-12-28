@@ -15,7 +15,8 @@ jobs:
     steps:
       - name: Visit the server
         env:
-          URL: https://moto-orwq.onrender.com/api/health
+          # the address in the repository variable EMBER_URL (Settings → Variables), else the old one
+          URL: ${{ vars.EMBER_URL || 'https://moto-orwq.onrender.com' }}/api/health
         run: |
           # A deploy or restart answers 503 for a minute or two, so try a few times before failing.
           for attempt in 1 2 3 4 5; do

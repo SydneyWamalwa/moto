@@ -42,6 +42,13 @@ async function latestAsset(pattern: RegExp): Promise<string> {
 export async function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  // Ember moved: send everything (old apps, old links) to the new address, path and all
+  const moved = process.env.REDIRECT_TO?.replace(/\/+$/, '');
+  if (moved) {
+    app.get('/api/health', (_req, res) => res.json({ name: 'Moto', moved }));
+    app.use((req, res) => res.redirect(301, moved + req.originalUrl));
+    return app;
+  }
   // An Ember server on someone's own computer is called from the hosted site (https://…onrender.com).
   // Chrome only allows a public page to reach a local server if the preflight says so.
   app.use((req, res, next) => {

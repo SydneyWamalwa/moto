@@ -653,6 +653,7 @@ export default function Player() {
     const tick = setInterval(() => {
       if (!la || !v.duration) return;
       const st = la.status;
+      if (st.total) la.follow((v.currentTime / v.duration) * st.total);
       if (!st.total || !st.rate) return;
       la.runningSince ??= Date.now();
       if (st.done) { if (holding) { holding = false; setHold(null); void v.play().catch(() => {}); } return; }
@@ -660,7 +661,8 @@ export default function Player() {
       const bytesPerSec = st.total / v.duration;
       keepUp.current = st.rate / bytesPerSec; // the exact answer while loading ahead
       const pos = (v.currentTime / v.duration) * st.total;
-      const need = st.rate >= bytesPerSec * 1.05 ? 2 * CHUNK : (st.total - pos) * (1 - st.rate / bytesPerSec) * 1.1 + 2 * CHUNK;
+      // a phone or TV holds a limited window, so never wait for more than fits in it
+      const need = Math.min(la.budget * 0.8, st.rate >= bytesPerSec * 1.05 ? 2 * CHUNK : (st.total - pos) * (1 - st.rate / bytesPerSec) * 1.1 + 2 * CHUNK);
       const ahead = la.aheadOf(pos);
       if (holding) {
         if (playAnyway.current) { holding = false; setHold(null); return; }

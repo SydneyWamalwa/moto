@@ -3,6 +3,9 @@
  * fast as the connection allows, into the browser's temporary storage for this app. The service
  * worker (public/sw.js) plays from those pieces, so weak Wi-Fi only delays the start, never the middle.
  *
+ * Phones and TVs keep only a rolling window (DEVICE_BUDGET) ahead of the playhead and drop what was
+ * already watched, so a film never fills the device; computers with room load the whole film.
+ *
  * Temporary only: pieces are deleted as soon as the player closes or switches stream, and anything
  * left behind (a crash, a closed tab) is wiped the next time the app opens. Nothing is kept as a
  * download, and only the title being watched is ever held.
@@ -13,6 +16,23 @@
 export const MEDIA_CACHE = 'moto-media-v1';
 export const CHUNK = 2 * 1024 * 1024; // must match sw.js
 const WORKERS = 2;
+/** Most a phone or TV holds at once: ~10–20 minutes of an HD film. */
+export const DEVICE_BUDGET = 300 * 1024 * 1024;
+/** Pieces kept behind the playhead for a short rewind. */
+const KEEP_BEHIND = 4;
+
+/** The phone/TV window; localStorage 'ember.loadAheadMB' overrides it (testing, or a roomy TV box). */
+function deviceBudget() {
+  const mb = Number(localStorage.getItem('ember.loadAheadMB'));
+  return mb >= 16 ? mb * 1024 * 1024 : DEVICE_BUDGET;
+}
+
+/** A phone, tablet or TV (the Android app, or a mobile browser): small storage, keep a window only. */
+export function smallDevice(): boolean {
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  return /Android|iPhone|iPad|iPod|Mobile|SmartTV|SMART-TV|Tizen|Web0S|AFT[A-Z]/i.test(navigator.userAgent);
+}
 
 const keyFor = (path: string, part: number | 'meta') => `/__media${path}/${part}`;
 
@@ -48,8 +68,27 @@ export class LoadAhead {
   private rate = 0;
   private stopped = false;
 
-  constructor(private url: string, private onUpdate: (s: LoadAheadStatus) => void) {
+  /** Most bytes held at once (Infinity: the whole film when there is room). */
+  readonly budget: number;
+
+  constructor(private url: string, private onUpdate: (s: LoadAheadStatus) => void, budget = smallDevice() ? deviceBudget() : Infinity) {
     this.path = new URL(url, location.href).pathname;
+    this.budget = budget;
+    if (budget !== Infinity) this.limitParts = Math.max(8, Math.floor(budget / CHUNK));
+  }
+
+  /**
+   * The playhead moved on (called every second while playing): slide the window along and, when
+   * holding a limited window, delete what was already watched.
+   */
+  follow(byte: number) {
+    if (!this.parts || this.limitParts === Infinity) return;
+    const at = Math.floor(byte / CHUNK);
+    if (at > this.cursor) this.cursor = at;
+    const drop = [...this.have].filter((i) => i < at - KEEP_BEHIND || i >= at + this.limitParts + KEEP_BEHIND);
+    if (!drop.length || this.have.size <= this.limitParts) return;
+    for (const i of drop) this.have.delete(i);
+    void Promise.all(drop.map((i) => this.cache?.delete(keyFor(this.path, i)))).catch(() => {});
   }
 
   get status(): LoadAheadStatus {
@@ -109,7 +148,7 @@ export class LoadAhead {
     if (est?.quota) {
       const free = est.quota - (est.usage ?? 0);
       const missing = (this.parts - this.have.size) * CHUNK;
-      if (free < missing * 1.1) this.limitParts = Math.max(8, Math.floor((free * 0.8) / CHUNK));
+      if (free < missing * 1.1) this.limitParts = Math.min(this.limitParts, Math.max(8, Math.floor((free * 0.8) / CHUNK)));
     }
     this.seekFraction(this.pendingFrac);
     this.onUpdate(this.status);
