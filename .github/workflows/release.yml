@@ -79,6 +79,7 @@ jobs:
       - run: npm run build
       - name: Build the installer
         run: npm run dist -w apps/desktop -- --win
+        env: { TRAKT_CLIENT_ID: '${{ secrets.TRAKT_CLIENT_ID }}' }
       - name: Attach to the release
         shell: bash
         env: { GH_TOKEN: '${{ github.token }}' }

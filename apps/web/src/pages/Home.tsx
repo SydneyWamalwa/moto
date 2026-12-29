@@ -89,7 +89,8 @@ export default function Home() {
 
   const sections = useMemo(() => {
     const out: Section[] = [];
-    if (useDiscover && !kids) for (const c of african) out.push({ key: `af/${c.type}/${c.id}`, addon: discover!, catalog: c, extra: {}, title: africaTitle(c) });
+    // African rows come from Wikidata, so they work even without a Trakt/TMDB key
+    if (discover && !kids) for (const c of african) out.push({ key: `af/${c.type}/${c.id}`, addon: discover!, catalog: c, extra: {}, title: africaTitle(c) });
     if (live) out.push({ key: 'live', addon: live, catalog: live.manifest.catalogs[0], extra: kids ? { genre: 'kids' } : {}, title: '📺 Live now across Africa' });
     for (const r of rows) out.push({ key: `${r.addon.manifest.id}/${r.catalog.type}/${r.catalog.id}`, ...r });
     return out;

@@ -35,6 +35,10 @@ async function startServer() {
   process.env.PORT = String(port);
   process.env.HOST = '0.0.0.0'; // lets phones and TVs on the same Wi-Fi use this computer as their Ember server
   process.env.SOCIAL = process.env.SOCIAL || 'off'; // accounts live on the hosted server
+  try {
+    const cfg = require('./package.json').emberConfig || {};
+    if (cfg.traktClientId && !process.env.TRAKT_CLIENT_ID) process.env.TRAKT_CLIENT_ID = cfg.traktClientId;
+  } catch { /* catalogs fall back to Cinemeta */ }
   // Bundled ffmpeg/ffprobe: MKV, HEVC and other files browsers can't play are converted on the fly
   try { process.env.FFMPEG_PATH = process.env.FFMPEG_PATH || unpacked(require('ffmpeg-static')); } catch { /* use ffmpeg on PATH */ }
   try { process.env.FFPROBE_PATH = process.env.FFPROBE_PATH || unpacked(require('@ffprobe-installer/ffprobe').path); } catch { /* use ffprobe on PATH */ }

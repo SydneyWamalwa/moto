@@ -39,6 +39,9 @@ writeFileSync(join(stage, 'package.json'), JSON.stringify({
   description: desktop.description,
   author: desktop.author,
   main: 'main.cjs',
+  // Keys for the app's own catalog server, so trending, top rated, platforms and African rows
+  // work on every PC even when the hosted server is down. A Trakt Client ID is meant to ship in apps.
+  emberConfig: { traktClientId: process.env.TRAKT_CLIENT_ID || '' },
   dependencies: deps,
   optionalDependencies: desktop.optionalDependencies,
   build: {
